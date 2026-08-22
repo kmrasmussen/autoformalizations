@@ -304,6 +304,113 @@ theorem norm_dhEnt_le (s : S) (θ : E S A) :
     ‖dhEnt (S := S) (A := A) s θ‖ ≤ 2 * Real.log (Fintype.card A) :=
   (norm_comb_le s (entCoef (S := S) (A := A) s θ)).trans
     (sum_abs_entCoef_le (S := S) (A := A) s θ)
+
+/-! ### The Lipschitz bound on `dhEnt` (Mei Eqs. (446)–(469))
+
+**VERBATIM, Mei et al., Eq. (469)**, the conclusion of his Hessian estimate:
+
+> $y^{\top}T(s,\theta_{\alpha})y\le 3\cdot(1+\log A)\cdot\|y\|_{2}^{2}.$
+
+where `T(s,θ_α) = ∂²h_{θ_α}(s)/∂θ_α(s,·)²` (his Eq. (446)).
+
+The route here differs from Mei's and is flagged as such: rather than
+constructing the Hessian `T` and bounding its quadratic form, the gradient map
+`θ ↦ dhEnt s θ` is shown to be globally Lipschitz *directly*, exactly as `G7b`
+does for the unregularized value. The coefficient is
+
+  `entCoef s θ b = p_b · (−log p_b − H) = −p_b · (θ_b − θ̄)`
+
+(`entCoef_eq`), and the difference of two such coefficient vectors splits, in
+`ℓ²`, as
+
+  `Δc_b = −(p¹_b − p²_b)·(−log p¹_b − H¹) − p²_b·Δ(−log p_b − H)`
+
+where the second factor of the *second* term telescopes to
+`Δθ_b − Δθ̄` because `−log p_b − H = θ̄ − θ_b`. Both pieces are then bounded by
+the `ℓ^∞` bound `abs_entCoef_le` and `l2_p_sub_le` / `l2_p_le_one`. -/
+
+/-- The pointwise factor `−log p_b − H = θ̄ − θ_b`, isolated because it is the
+part whose *difference* is controlled without any bound on the logits. -/
+noncomputable def entFac (s : S) (θ : E S A) (b : A) : ℝ :=
+  (-Real.log (p (S := S) (A := A) s b θ)) - hEnt (S := S) (A := A) s θ
+
+theorem entCoef_eq_mul (s : S) (θ : E S A) (b : A) :
+    entCoef (S := S) (A := A) s θ b
+      = p (S := S) (A := A) s b θ * entFac (S := S) (A := A) s θ b := rfl
+
+/-- `entFac s θ b = θ̄ − θ(s,b)`: the log-partition shift cancels. -/
+theorem entFac_eq (s : S) (θ : E S A) (b : A) :
+    entFac (S := S) (A := A) s θ b
+      = (∑ a, p (S := S) (A := A) s a θ * θ (s, a)) - θ (s, b) := by
+  rw [entFac, neg_log_p, hEnt_eq_logDen_sub]; ring
+
+/-- **The difference of two `entFac`s is controlled by `‖Δθ‖`** — the point at
+which the unboundedness of the logits cancels. `Δ entFac_b = Δθ̄ − Δθ_b`, and
+`Δθ̄` is the difference of two `g`s, but with *different weights*; splitting it
+as `g(q₁,θ₁) − g(q₁,θ₂)` plus `g(q₁,θ₂) − g(q₂,θ₂)` reintroduces the unbounded
+`q₁`. Instead `θ̄(θ) = logDen(θ) − hEnt(θ)`, and both of those are Lipschitz
+with explicit constants (`1` and `2 log A` respectively), which is the estimate
+proved here. -/
+theorem entFac_sub_bound (s : S) (θ₁ θ₂ : E S A) (b : A) :
+    |entFac (S := S) (A := A) s θ₁ b - entFac (S := S) (A := A) s θ₂ b|
+      ≤ |logDen (S := S) (A := A) s θ₁ - logDen (S := S) (A := A) s θ₂|
+        + |hEnt (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₂|
+        + |θ₁ (s, b) - θ₂ (s, b)| := by
+  have hrw : ∀ θ : E S A, entFac (S := S) (A := A) s θ b
+      = (logDen (S := S) (A := A) s θ - hEnt (S := S) (A := A) s θ) - θ (s, b) := by
+    intro θ
+    rw [entFac_eq]
+    have := hEnt_eq_logDen_sub (S := S) (A := A) s θ
+    linarith
+  rw [hrw θ₁, hrw θ₂]
+  have hsp : ((logDen (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₁) - θ₁ (s, b))
+      - ((logDen (S := S) (A := A) s θ₂ - hEnt (S := S) (A := A) s θ₂) - θ₂ (s, b))
+      = (logDen (S := S) (A := A) s θ₁ - logDen (S := S) (A := A) s θ₂)
+        - (hEnt (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₂)
+        - (θ₁ (s, b) - θ₂ (s, b)) := by ring
+  rw [hsp]
+  calc |(logDen (S := S) (A := A) s θ₁ - logDen (S := S) (A := A) s θ₂)
+          - (hEnt (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₂)
+          - (θ₁ (s, b) - θ₂ (s, b))|
+      ≤ |(logDen (S := S) (A := A) s θ₁ - logDen (S := S) (A := A) s θ₂)
+          - (hEnt (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₂)|
+        + |θ₁ (s, b) - θ₂ (s, b)| := abs_sub _ _
+    _ ≤ (|logDen (S := S) (A := A) s θ₁ - logDen (S := S) (A := A) s θ₂|
+          + |hEnt (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₂|)
+        + |θ₁ (s, b) - θ₂ (s, b)| := by
+        have h := abs_sub (logDen (S := S) (A := A) s θ₁ - logDen (S := S) (A := A) s θ₂)
+          (hEnt (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₂)
+        linarith [abs_nonneg (θ₁ (s, b) - θ₂ (s, b))]
+
+/-- **`logDen` is `1`-Lipschitz** — its gradient is the probability vector,
+whose `ℓ²` norm is at most `1` (`l2_p_le_one`). -/
+theorem logDen_lipschitz (s : S) (θ₁ θ₂ : E S A) :
+    |logDen (S := S) (A := A) s θ₁ - logDen (S := S) (A := A) s θ₂| ≤ ‖θ₁ - θ₂‖ := by
+  have hmvt := Convex.norm_image_sub_le_of_norm_fderiv_le
+    (f := logDen (S := S) (A := A) s) (s := (Set.univ : Set (E S A))) (C := 1)
+    (fun x _ => (hasFDeriv_logDen (S := S) (A := A) s x).differentiableAt)
+    (fun x _ => by
+      rw [(hasFDeriv_logDen (S := S) (A := A) s x).fderiv]
+      exact (norm_comb_le_l2 s (fun b => p (S := S) (A := A) s b x)).trans
+        (l2_p_le_one (S := S) (A := A) s x))
+    convex_univ (Set.mem_univ θ₂) (Set.mem_univ θ₁)
+  simpa [Real.norm_eq_abs] using hmvt
+
+/-- **`hEnt` is `2 log A`-Lipschitz** — Mei's Eq. (442). -/
+theorem hEnt_lipschitz (s : S) (θ₁ θ₂ : E S A) :
+    |hEnt (S := S) (A := A) s θ₁ - hEnt (S := S) (A := A) s θ₂|
+      ≤ 2 * Real.log (Fintype.card A) * ‖θ₁ - θ₂‖ := by
+  have hL : (0:ℝ) ≤ 2 * Real.log (Fintype.card A) := by
+    have := log_card_nonneg (A := A); linarith
+  have hmvt := Convex.norm_image_sub_le_of_norm_fderiv_le
+    (f := hEnt (S := S) (A := A) s) (s := (Set.univ : Set (E S A)))
+    (C := 2 * Real.log (Fintype.card A))
+    (fun x _ => (hasFDeriv_hEnt (S := S) (A := A) s x).differentiableAt)
+    (fun x _ => by
+      rw [(hasFDeriv_hEnt (S := S) (A := A) s x).fderiv]
+      exact norm_dhEnt_le (S := S) (A := A) s x)
+    convex_univ (Set.mem_univ θ₂) (Set.mem_univ θ₁)
+  simpa [Real.norm_eq_abs] using hmvt
 end Ent2
 
 end Proofs
