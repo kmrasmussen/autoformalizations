@@ -1,0 +1,101 @@
+
+/-! ### The derivative of the entropy rung
+
+`H = log(∑_b e^{θ_b}) − ∑_b p_b θ_b`. The first term differentiates to `∑_b p_b`,
+the second, by the product rule, to `∑_b p_b + ∑_b p_b(θ_b − θ̄)`; the `∑ p_b`
+cancel, leaving `−∑_b p_b(θ_b − θ̄)`. Since `θ_b − θ̄ = (−log p_b − H)` up to the
+shift `log(den)` which cancels against `θ̄`, that coefficient is `entCoef`. -/
+
+/-- The log-partition function `log ∑_b e^{θ(s,b)}`. -/
+noncomputable def logDen (s : S) (θ : E S A) : ℝ := Real.log (den (S := S) (A := A) s θ)
+
+/-- `∂ logDen / ∂θ(s,b) = p_b`. -/
+theorem hasFDeriv_logDen (s : S) (θ : E S A) :
+    HasFDerivAt (logDen (S := S) (A := A) s)
+      (∑ b : A, (p (S := S) (A := A) s b θ) • (pr (S := S) (A := A) (s, b))) θ := by
+  have hden := hasFDeriv_den (S := S) (A := A) s θ
+  have hne : (∑ b, Real.exp (θ (s, b))) ≠ 0 := ne_of_gt (den_pos (S := S) (A := A) s θ)
+  have hlog : HasFDerivAt (fun t : E S A => Real.log (∑ b, Real.exp (t (s, b))))
+      ((∑ b, Real.exp (θ (s, b)))⁻¹ • (∑ b : A, Real.exp (θ (s, b)) • (pr (S := S) (A := A) (s, b)))) θ :=
+    (Real.hasDerivAt_log hne).comp_hasFDerivAt θ hden
+  have hfun : (logDen (S := S) (A := A) s)
+      = fun t : E S A => Real.log (∑ b, Real.exp (t (s, b))) := rfl
+  rw [hfun]
+  refine hlog.congr_fderiv ?_
+  ext v
+  simp only [ContinuousLinearMap.smul_apply, _root_.sum_apply, smul_eq_mul, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [p, softmax_apply, den]
+  field_simp
+
+/-- `-log p_b = logDen − θ(s,b)`: the softmax log is affine in the logits. -/
+theorem neg_log_p (s : S) (b : A) (θ : E S A) :
+    -Real.log (p (S := S) (A := A) s b θ) = logDen (S := S) (A := A) s θ - θ (s, b) := by
+  rw [p, softmax_apply, Real.log_div (Real.exp_ne_zero _)
+    (ne_of_gt (den_pos (S := S) (A := A) s θ)), Real.log_exp, logDen, den]
+  ring
+
+/-- `hEnt = logDen − ∑_b p_b θ(s,b)` — the standard log-partition form. -/
+theorem hEnt_eq_logDen_sub (s : S) (θ : E S A) :
+    hEnt (S := S) (A := A) s θ
+      = logDen (S := S) (A := A) s θ - ∑ b, p (S := S) (A := A) s b θ * θ (s, b) := by
+  rw [hEnt_eq_sum]
+  have : ∀ b : A, p (S := S) (A := A) s b θ * (-Real.log (p (S := S) (A := A) s b θ))
+      = p (S := S) (A := A) s b θ * logDen (S := S) (A := A) s θ
+        - p (S := S) (A := A) s b θ * θ (s, b) := by
+    intro b; rw [neg_log_p]; ring
+  rw [Finset.sum_congr rfl (fun b _ => this b), Finset.sum_sub_distrib, ← Finset.sum_mul,
+    p_sum_eq_one, one_mul]
+
+/-- `entCoef s θ b = -(p_b · (θ(s,b) − ∑_a p_a θ(s,a)))` — the `entCoef` shift
+`logDen` cancels between `-log p_b` and `hEnt`. -/
+theorem entCoef_eq (s : S) (θ : E S A) (b : A) :
+    entCoef (S := S) (A := A) s θ b
+      = -(p (S := S) (A := A) s b θ
+          * (θ (s, b) - ∑ a, p (S := S) (A := A) s a θ * θ (s, a))) := by
+  rw [entCoef, neg_log_p, hEnt_eq_logDen_sub]
+  ring
+
+/-- **`dhEnt` is the derivative of `hEnt`.** -/
+theorem hasFDeriv_hEnt (s : S) (θ : E S A) :
+    HasFDerivAt (hEnt (S := S) (A := A) s) (dhEnt (S := S) (A := A) s θ) θ := by
+  -- the second summand `∑_b p_b θ(s,b)`
+  have hG : HasFDerivAt (fun t : E S A => ∑ b, p (S := S) (A := A) s b t * t (s, b))
+      ((∑ b : A, (p (S := S) (A := A) s b θ) • (pr (S := S) (A := A) (s, b)))
+        + dg (S := S) (A := A) s (fun a => θ (s, a)) θ) θ := by
+    have key : (fun t : E S A => ∑ b, p (S := S) (A := A) s b t * t (s, b))
+        = ∑ b : A, (fun t : E S A => p (S := S) (A := A) s b t * t (s, b)) := by
+      funext t; simp [Finset.sum_apply]
+    rw [key]
+    have hpart : HasFDerivAt (fun t : E S A => ∑ b, p (S := S) (A := A) s b t * t (s, b))
+        (∑ b : A, ((p (S := S) (A := A) s b θ) • (pr (S := S) (A := A) (s, b))
+          + (θ (s, b)) • dp (S := S) (A := A) s b θ)) θ := by
+      rw [key]
+      refine HasFDerivAt.sum (fun b _ => ?_)
+      have h := (hasFDeriv_p (S := S) (A := A) s b θ).mul
+        ((pr (S := S) (A := A) (s, b)).hasFDerivAt (x := θ))
+      refine h.congr_fderiv ?_
+      ext v
+      simp only [ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul]
+      show _ = _
+      ring
+    rw [← key] at hpart
+    refine hpart.congr_fderiv ?_
+    rw [Finset.sum_add_distrib]
+    congr 1
+    exact sum_smul_dp_eq_dg (S := S) (A := A) s (fun a => θ (s, a)) θ
+  have hsub := (hasFDeriv_logDen (S := S) (A := A) s θ).sub hG
+  have hfun : (hEnt (S := S) (A := A) s)
+      = fun t : E S A => logDen (S := S) (A := A) s t
+          - ∑ b, p (S := S) (A := A) s b t * t (s, b) :=
+    funext fun t => hEnt_eq_logDen_sub (S := S) (A := A) s t
+  rw [hfun]
+  refine hsub.congr_fderiv ?_
+  have hcancel : (∑ b : A, (p (S := S) (A := A) s b θ) • (pr (S := S) (A := A) (s, b)))
+      - ((∑ b : A, (p (S := S) (A := A) s b θ) • (pr (S := S) (A := A) (s, b)))
+        + dg (S := S) (A := A) s (fun a => θ (s, a)) θ)
+      = -dg (S := S) (A := A) s (fun a => θ (s, a)) θ := by abel
+  rw [hcancel, dhEnt, dg]
+  rw [← Finset.sum_neg_distrib]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [entCoef_eq, neg_smul]
