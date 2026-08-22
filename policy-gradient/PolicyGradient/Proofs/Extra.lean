@@ -41,6 +41,7 @@ import PolicyGradient.Proofs.ResidFinal
 import PolicyGradient.Proofs.Soft
 import PolicyGradient.Proofs.VecRate
 import PolicyGradient.Proofs.VecStep
+import PolicyGradient.Proofs.Ent2
 
 /-!
 # Proofs/Extra.lean — additional proof modules
@@ -72,4 +73,3 @@ land. -/
 end Proofs
 end PolicyGradient
 
-import PolicyGradient.Proofs.Ent2
