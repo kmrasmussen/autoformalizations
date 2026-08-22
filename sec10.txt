@@ -1,0 +1,133 @@
+
+/-! ### Uniform bounds on the ladder -/
+
+/-- `0 ≤ WH n θ s ≤ log A/(1-γ)` — the finite-horizon form of
+`Proofs.discEntropy_bounds`. -/
+theorem WH_bounds (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ : E S A) (s : S) :
+    0 ≤ WH M n θ s ∧ WH M n θ s ≤ Real.log (Fintype.card A) / (1 - M.γ) := by
+  have hpos : 0 < 1 - M.γ := by linarith
+  have hL := log_card_nonneg (A := A)
+  induction n generalizing s with
+  | zero => exact ⟨le_refl 0, by positivity⟩
+  | succ n ih =>
+    rw [WH_succ]
+    have hin : ∀ a : A, 0 ≤ ∑ s', (M.P s a) s' * WH M n θ s'
+        ∧ (∑ s', (M.P s a) s' * WH M n θ s')
+          ≤ Real.log (Fintype.card A) / (1 - M.γ) := by
+      intro a
+      refine ⟨Finset.sum_nonneg fun s' _ => mul_nonneg ((M.P s a).nonneg s') (ih s').1, ?_⟩
+      calc ∑ s', (M.P s a) s' * WH M n θ s'
+          ≤ ∑ s', (M.P s a) s' * (Real.log (Fintype.card A) / (1 - M.γ)) :=
+            Finset.sum_le_sum fun s' _ =>
+              mul_le_mul_of_nonneg_left (ih s').2 ((M.P s a).nonneg s')
+        _ = Real.log (Fintype.card A) / (1 - M.γ) := by
+            rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+    have hmid : 0 ≤ ∑ a, p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * WH M n θ s'
+        ∧ (∑ a, p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * WH M n θ s')
+          ≤ Real.log (Fintype.card A) / (1 - M.γ) := by
+      refine ⟨Finset.sum_nonneg fun a _ =>
+        mul_nonneg (p_nonneg (S := S) (A := A) s a θ) (hin a).1, ?_⟩
+      calc ∑ a, p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * WH M n θ s'
+          ≤ ∑ a, p (S := S) (A := A) s a θ * (Real.log (Fintype.card A) / (1 - M.γ)) :=
+            Finset.sum_le_sum fun a _ =>
+              mul_le_mul_of_nonneg_left (hin a).2 (p_nonneg (S := S) (A := A) s a θ)
+        _ = Real.log (Fintype.card A) / (1 - M.γ) := by
+            rw [← Finset.sum_mul, p_sum_eq_one, one_mul]
+    refine ⟨by
+      have := hEnt_nonneg (S := S) (A := A) s θ
+      have := mul_nonneg hγ₀ hmid.1
+      linarith, ?_⟩
+    have hH := hEnt_le_log (S := S) (A := A) s θ
+    have hg : M.γ * (∑ a, p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * WH M n θ s')
+        ≤ M.γ * (Real.log (Fintype.card A) / (1 - M.γ)) :=
+      mul_le_mul_of_nonneg_left hmid.2 hγ₀
+    have hfin : Real.log (Fintype.card A)
+          + M.γ * (Real.log (Fintype.card A) / (1 - M.γ))
+        = Real.log (Fintype.card A) / (1 - M.γ) := by
+      field_simp; ring
+    linarith
+
+theorem abs_WH_le (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ : E S A) (s : S) :
+    |WH M n θ s| ≤ Real.log (Fintype.card A) / (1 - M.γ) := by
+  have h := WH_bounds M hγ₀ hγ₁ n θ s
+  rw [abs_of_nonneg h.1]
+  exact h.2
+
+/-- `‖DWH n θ s‖ ≤ 2 log A/(1-γ)²`, uniform in the horizon.
+
+The rung contributes `2 log A` (`norm_dhEnt_le`), the `dg` term
+`2·(log A/(1-γ))` (`norm_dg_le` with `B = log A/(1-γ)` from `abs_WH_le`), and
+the tail is contracted by `γ`. `2 log A/(1-γ)²` is the fixed point. -/
+theorem norm_DWH_le (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ : E S A) (s : S) :
+    ‖DWH M n θ s‖ ≤ 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := by
+  have hpos : 0 < 1 - M.γ := by linarith
+  have hL := log_card_nonneg (A := A)
+  induction n generalizing s with
+  | zero =>
+    simp only [DWH_zero, norm_zero]
+    positivity
+  | succ n ih =>
+    rw [DWH_succ]
+    have hQb : ∀ a : A, |∑ s', (M.P s a) s' * WH M n θ s'|
+        ≤ Real.log (Fintype.card A) / (1 - M.γ) := by
+      intro a
+      calc |∑ s', (M.P s a) s' * WH M n θ s'|
+          ≤ ∑ s', |(M.P s a) s' * WH M n θ s'| := Finset.abs_sum_le_sum_abs _ _
+        _ = ∑ s', (M.P s a) s' * |WH M n θ s'| := by
+            refine Finset.sum_congr rfl fun s' _ => ?_
+            rw [abs_mul, abs_of_nonneg ((M.P s a).nonneg s')]
+        _ ≤ ∑ s', (M.P s a) s' * (Real.log (Fintype.card A) / (1 - M.γ)) :=
+            Finset.sum_le_sum fun s' _ =>
+              mul_le_mul_of_nonneg_left (abs_WH_le M hγ₀ hγ₁ n θ s') ((M.P s a).nonneg s')
+        _ = Real.log (Fintype.card A) / (1 - M.γ) := by
+            rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+    have hdgb : ‖dg (S := S) (A := A) s
+          (fun a => ∑ s', (M.P s a) s' * WH M n θ s') θ‖
+        ≤ 2 * (Real.log (Fintype.card A) / (1 - M.γ)) :=
+      norm_dg_le s (fun a => ∑ s', (M.P s a) s' * WH M n θ s')
+        (Real.log (Fintype.card A) / (1 - M.γ)) hQb θ
+    have htailb : ‖∑ a, (p (S := S) (A := A) s a θ)
+          • ∑ s', ((M.P s a) s' • DWH M n θ s')‖
+        ≤ 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := by
+      have hinner : ∀ a : A, ‖∑ s' : S, ((M.P s a) s' • DWH M n θ s')‖
+          ≤ 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := by
+        intro a
+        calc ‖∑ s' : S, ((M.P s a) s' • DWH M n θ s')‖
+            ≤ ∑ s', ‖(M.P s a) s' • DWH M n θ s'‖ := norm_sum_le _ _
+          _ = ∑ s', (M.P s a) s' * ‖DWH M n θ s'‖ := by
+              refine Finset.sum_congr rfl fun s' _ => ?_
+              rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg ((M.P s a).nonneg s')]
+          _ ≤ ∑ s', (M.P s a) s' * (2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2) :=
+              Finset.sum_le_sum fun s' _ =>
+                mul_le_mul_of_nonneg_left (ih s') ((M.P s a).nonneg s')
+          _ = 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := by
+              rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+      calc ‖∑ a, (p (S := S) (A := A) s a θ) • ∑ s', ((M.P s a) s' • DWH M n θ s')‖
+          ≤ ∑ a, ‖(p (S := S) (A := A) s a θ) • ∑ s', ((M.P s a) s' • DWH M n θ s')‖ :=
+            norm_sum_le _ _
+        _ = ∑ a, p (S := S) (A := A) s a θ * ‖∑ s', ((M.P s a) s' • DWH M n θ s')‖ := by
+            refine Finset.sum_congr rfl fun a _ => ?_
+            rw [norm_smul, Real.norm_eq_abs,
+              abs_of_nonneg (p_nonneg (S := S) (A := A) s a θ)]
+        _ ≤ ∑ a, p (S := S) (A := A) s a θ
+              * (2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2) :=
+            Finset.sum_le_sum fun a _ =>
+              mul_le_mul_of_nonneg_left (hinner a) (p_nonneg (S := S) (A := A) s a θ)
+        _ = 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := by
+            rw [← Finset.sum_mul, p_sum_eq_one, one_mul]
+    have hrung := norm_dhEnt_le (S := S) (A := A) s θ
+    refine le_trans (norm_add_le _ _) ?_
+    have hsm : ‖M.γ • (dg (S := S) (A := A) s
+          (fun a => ∑ s', (M.P s a) s' * WH M n θ s') θ
+        + ∑ a, (p (S := S) (A := A) s a θ) • ∑ s', ((M.P s a) s' • DWH M n θ s'))‖
+        ≤ M.γ * (2 * (Real.log (Fintype.card A) / (1 - M.γ))
+          + 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2) := by
+      rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hγ₀]
+      refine mul_le_mul_of_nonneg_left ?_ hγ₀
+      exact le_trans (norm_add_le _ _) (add_le_add hdgb htailb)
+    have harith : 2 * Real.log (Fintype.card A)
+          + M.γ * (2 * (Real.log (Fintype.card A) / (1 - M.γ))
+            + 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2)
+        = 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := by
+      field_simp; ring
+    linarith
