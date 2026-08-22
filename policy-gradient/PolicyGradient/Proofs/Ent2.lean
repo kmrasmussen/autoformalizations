@@ -647,6 +647,166 @@ theorem sum_entHess_mul (s : S) (θ : E S A) (i : A) (w : A → ℝ) :
       = p (S := S) (A := A) s i θ * (∑ j, entCoef (S := S) (A := A) s θ j * w j) := by
     rw [Finset.mul_sum]
   rw [h1, h2, h3]
+
+/-- Minkowski for three `ℓ²` vectors indexed by `A`. -/
+theorem sqrt_sum_sq_add3 (u v w : A → ℝ) :
+    Real.sqrt (∑ b, (u b + v b + w b) ^ 2)
+      ≤ Real.sqrt (∑ b, (u b) ^ 2) + Real.sqrt (∑ b, (v b) ^ 2)
+        + Real.sqrt (∑ b, (w b) ^ 2) := by
+  have h2 : ∀ x y : A → ℝ, Real.sqrt (∑ b, (x b + y b) ^ 2)
+      ≤ Real.sqrt (∑ b, (x b) ^ 2) + Real.sqrt (∑ b, (y b) ^ 2) := by
+    intro x y
+    have := norm_add_le ((EuclideanSpace.equiv A ℝ).symm x) ((EuclideanSpace.equiv A ℝ).symm y)
+    simpa [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs] using this
+  calc Real.sqrt (∑ b, (u b + v b + w b) ^ 2)
+      ≤ Real.sqrt (∑ b, (u b + v b) ^ 2) + Real.sqrt (∑ b, (w b) ^ 2) := h2 _ _
+    _ ≤ (Real.sqrt (∑ b, (u b) ^ 2) + Real.sqrt (∑ b, (v b) ^ 2))
+          + Real.sqrt (∑ b, (w b) ^ 2) := by linarith [h2 u v]
+
+/-- `‖c‖₂ ≤ ‖c‖₁ ≤ 2 log A` for the entropy coefficient vector. -/
+theorem l2_entCoef_le (s : S) (θ : E S A) :
+    Real.sqrt (∑ b, (entCoef (S := S) (A := A) s θ b) ^ 2)
+      ≤ 2 * Real.log (Fintype.card A) := by
+  have hl1 := sum_abs_entCoef_le (S := S) (A := A) s θ
+  have hsq : ∑ b, (entCoef (S := S) (A := A) s θ b) ^ 2
+      ≤ (∑ b, |entCoef (S := S) (A := A) s θ b|) ^ 2 := by
+    have hnn : ∀ b : A, (0:ℝ) ≤ |entCoef (S := S) (A := A) s θ b| := fun b => abs_nonneg _
+    calc ∑ b, (entCoef (S := S) (A := A) s θ b) ^ 2
+        = ∑ b, |entCoef (S := S) (A := A) s θ b| ^ 2 :=
+          Finset.sum_congr rfl fun b _ => (sq_abs _).symm
+      _ ≤ (∑ b, |entCoef (S := S) (A := A) s θ b|) ^ 2 :=
+          Finset.sum_sq_le_sq_sum_of_nonneg (fun b _ => hnn b)
+  have hL : (0:ℝ) ≤ 2 * Real.log (Fintype.card A) := by
+    have := log_card_nonneg (A := A); linarith
+  calc Real.sqrt (∑ b, (entCoef (S := S) (A := A) s θ b) ^ 2)
+      ≤ Real.sqrt ((∑ b, |entCoef (S := S) (A := A) s θ b|) ^ 2) := Real.sqrt_le_sqrt hsq
+    _ = ∑ b, |entCoef (S := S) (A := A) s θ b| :=
+        Real.sqrt_sq (Finset.sum_nonneg fun b _ => abs_nonneg _)
+    _ ≤ 2 * Real.log (Fintype.card A) := hl1
+
+/-- **The `ℓ²` operator bound on the entropy Hessian**: `‖T w‖₂ ≤ entL · ‖w‖₂`.
+
+Row identity `sum_entHess_mul` splits `T w` into the three pieces
+`(c−p)⊙w`, `−(c−p)·Y_w` and `−p·Z_w`, bounded by `(K+1)‖w‖₂`,
+`(2 log A + 1)‖w‖₂` and `2 log A ‖w‖₂` respectively. -/
+theorem l2_entHess_mul_le (s : S) (θ : E S A) (w : A → ℝ) :
+    Real.sqrt (∑ i, (∑ j, entHess (S := S) (A := A) s θ i j * w j) ^ 2)
+      ≤ entL (A := A) * Real.sqrt (∑ j, (w j) ^ 2) := by
+  set P : A → ℝ := fun b => p (S := S) (A := A) s b θ with hP
+  set C : A → ℝ := fun b => entCoef (S := S) (A := A) s θ b with hC
+  set N : ℝ := Real.sqrt (∑ j, (w j) ^ 2) with hN
+  have hNn : 0 ≤ N := Real.sqrt_nonneg _
+  set Y : ℝ := ∑ j, P j * w j with hY
+  set Z : ℝ := ∑ j, C j * w j with hZ
+  set L : ℝ := Real.log (Fintype.card A) with hL
+  have hL0 : (0:ℝ) ≤ L := log_card_nonneg (A := A)
+  -- the three vectors
+  set u : A → ℝ := fun i => (C i - P i) * w i with hu
+  set v : A → ℝ := fun i => -((C i - P i) * Y) with hv
+  set z : A → ℝ := fun i => -(P i * Z) with hz
+  have hrow : ∀ i : A, (∑ j, entHess (S := S) (A := A) s θ i j * w j) = u i + v i + z i := by
+    intro i
+    rw [sum_entHess_mul (S := S) (A := A) s θ i w, hu, hv, hz]
+    ring
+  rw [Finset.sum_congr rfl (fun i _ => by rw [hrow i] :
+    ∀ i ∈ (univ : Finset A), (∑ j, entHess (S := S) (A := A) s θ i j * w j) ^ 2
+      = (u i + v i + z i) ^ 2)]
+  refine (sqrt_sum_sq_add3 u v z).trans ?_
+  -- Cauchy–Schwarz style bounds
+  have hKb : ∀ i : A, |C i - P i| ≤ entK (A := A) + 1 := by
+    intro i
+    have h1 : |C i| ≤ entK (A := A) := abs_entCoef_le (S := S) (A := A) s θ i
+    have h2 : |P i| ≤ 1 := by
+      rw [abs_of_nonneg (p_nonneg (S := S) (A := A) s i θ)]
+      exact p_le_one (S := S) (A := A) s i θ
+    calc |C i - P i| ≤ |C i| + |P i| := abs_sub _ _
+      _ ≤ entK (A := A) + 1 := add_le_add h1 h2
+  have hu2 : Real.sqrt (∑ i, (u i) ^ 2) ≤ (entK (A := A) + 1) * N := by
+    have hK0 : (0:ℝ) ≤ entK (A := A) + 1 := by have := entK_nonneg (A := A); linarith
+    have hptw : ∑ i, (u i) ^ 2 ≤ (entK (A := A) + 1) ^ 2 * ∑ j, (w j) ^ 2 := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_le_sum fun i _ => ?_
+      rw [hu]
+      have hsq : ((C i - P i) * w i) ^ 2 = (C i - P i) ^ 2 * (w i) ^ 2 := by ring
+      rw [hsq]
+      refine mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
+      have : (C i - P i) ^ 2 = |C i - P i| ^ 2 := (sq_abs _).symm
+      rw [this]
+      nlinarith [abs_nonneg (C i - P i), hKb i, hK0]
+    calc Real.sqrt (∑ i, (u i) ^ 2)
+        ≤ Real.sqrt ((entK (A := A) + 1) ^ 2 * ∑ j, (w j) ^ 2) := Real.sqrt_le_sqrt hptw
+      _ = (entK (A := A) + 1) * N := by
+          rw [Real.sqrt_mul (by positivity), Real.sqrt_sq hK0, hN]
+  -- |Y| ≤ ‖P‖₂ N ≤ N,  |Z| ≤ ‖C‖₂ N ≤ 2L N
+  have hCS : ∀ q : A → ℝ, |∑ j, q j * w j| ≤ Real.sqrt (∑ j, (q j) ^ 2) * N := by
+    intro q
+    have h1 : ∑ j, q j * w j ≤ Real.sqrt (∑ j, (q j) ^ 2) * Real.sqrt (∑ j, (w j) ^ 2) :=
+      Real.sum_mul_le_sqrt_mul_sqrt _ _ _
+    have h2 : ∑ j, (-(q j)) * w j
+        ≤ Real.sqrt (∑ j, (-(q j)) ^ 2) * Real.sqrt (∑ j, (w j) ^ 2) :=
+      Real.sum_mul_le_sqrt_mul_sqrt _ _ _
+    have h3 : ∑ j, (-(q j)) * w j = -(∑ j, q j * w j) := by
+      rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun j _ => by ring
+    have h4 : ∑ j, (-(q j)) ^ 2 = ∑ j, (q j) ^ 2 :=
+      Finset.sum_congr rfl fun j _ => by ring
+    rw [h3, h4] at h2
+    rw [hN]
+    exact abs_le.2 ⟨by linarith, h1⟩
+  have hYb : |Y| ≤ N := by
+    have := hCS P
+    have hp1 := l2_p_le_one (S := S) (A := A) s θ
+    have : |Y| ≤ Real.sqrt (∑ j, (P j) ^ 2) * N := hCS P
+    nlinarith [Real.sqrt_nonneg (∑ j, (P j) ^ 2)]
+  have hZb : |Z| ≤ 2 * L * N := by
+    have h := hCS C
+    have hc2 := l2_entCoef_le (S := S) (A := A) s θ
+    have hc2' : Real.sqrt (∑ j, (C j) ^ 2) ≤ 2 * L := hc2
+    nlinarith [Real.sqrt_nonneg (∑ j, (C j) ^ 2)]
+  have hv2 : Real.sqrt (∑ i, (v i) ^ 2) ≤ (2 * L + 1) * N := by
+    have hfac : ∑ i, (v i) ^ 2 = Y ^ 2 * ∑ i, (C i - P i) ^ 2 := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun i _ => by rw [hv]; ring
+    have hcp : Real.sqrt (∑ i, (C i - P i) ^ 2) ≤ 2 * L + 1 := by
+      have h2 : ∀ x y : A → ℝ, Real.sqrt (∑ b, (x b + y b) ^ 2)
+          ≤ Real.sqrt (∑ b, (x b) ^ 2) + Real.sqrt (∑ b, (y b) ^ 2) := by
+        intro x y
+        have := norm_add_le ((EuclideanSpace.equiv A ℝ).symm x) ((EuclideanSpace.equiv A ℝ).symm y)
+        simpa [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs] using this
+      have hsp : ∑ i, (C i - P i) ^ 2 = ∑ i, (C i + (-(P i))) ^ 2 :=
+        Finset.sum_congr rfl fun i _ => by ring
+      rw [hsp]
+      refine (h2 C (fun i => -(P i))).trans ?_
+      have hneg : ∑ i, (-(P i)) ^ 2 = ∑ i, (P i) ^ 2 :=
+        Finset.sum_congr rfl fun i _ => by ring
+      rw [hneg]
+      have := l2_entCoef_le (S := S) (A := A) s θ
+      have hp := l2_p_le_one (S := S) (A := A) s θ
+      linarith
+    calc Real.sqrt (∑ i, (v i) ^ 2)
+        = |Y| * Real.sqrt (∑ i, (C i - P i) ^ 2) := by
+          rw [hfac, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq_eq_abs]
+      _ ≤ N * (2 * L + 1) := by
+          have hsn : (0:ℝ) ≤ Real.sqrt (∑ i, (C i - P i) ^ 2) := Real.sqrt_nonneg _
+          have : (0:ℝ) ≤ 2 * L + 1 := by linarith
+          nlinarith [abs_nonneg Y]
+      _ = (2 * L + 1) * N := by ring
+  have hz2 : Real.sqrt (∑ i, (z i) ^ 2) ≤ 2 * L * N := by
+    have hfac : ∑ i, (z i) ^ 2 = Z ^ 2 * ∑ i, (P i) ^ 2 := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun i _ => by rw [hz]; ring
+    calc Real.sqrt (∑ i, (z i) ^ 2)
+        = |Z| * Real.sqrt (∑ i, (P i) ^ 2) := by
+          rw [hfac, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq_eq_abs]
+      _ ≤ |Z| * 1 :=
+          mul_le_mul_of_nonneg_left (l2_p_le_one (S := S) (A := A) s θ) (abs_nonneg _)
+      _ = |Z| := by ring
+      _ ≤ 2 * L * N := hZb
+  have hKdef : entK (A := A) = (Real.exp 1)⁻¹ + L := rfl
+  have hLdef : entL (A := A) = 2 + (Real.exp 1)⁻¹ + 5 * L := rfl
+  rw [hLdef]
+  have := hu2
+  rw [hKdef] at this
+  linarith [hv2, hz2, this]
 end Ent2
 
 end Proofs
