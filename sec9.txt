@@ -1,0 +1,98 @@
+
+/-! ## 2. The finite-horizon entropy ladder
+
+**VERBATIM, Mei et al., Eq. (429)** (the recursion the ladder implements):
+
+> $H^{\pi_{\theta_\alpha}}(s)=-\sum_{a}\pi_{\theta_\alpha}(a|s)\cdot
+>   \log\pi_{\theta_\alpha}(a|s)+\gamma\sum_{a}\pi_{\theta_\alpha}(a|s)
+>   \sum_{s'}P(s'|s,a)\cdot H^{\pi_{\theta_\alpha}}(s').$
+
+`WH` below is exactly this recursion truncated at horizon `n`; the first
+summand is `hEnt s θ`, the parameter-dependent rung. -/
+
+variable (M : FiniteMDP S A)
+
+/-- The finite-horizon discounted entropy of the tabular softmax policy. -/
+noncomputable def WH : ℕ → E S A → S → ℝ
+  | 0, _, _ => 0
+  | n + 1, θ, s => hEnt (S := S) (A := A) s θ
+      + M.γ * ∑ a, p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * WH n θ s'
+
+@[simp] theorem WH_zero (θ : E S A) (s : S) : WH M 0 θ s = 0 := rfl
+
+theorem WH_succ (n : ℕ) (θ : E S A) (s : S) :
+    WH M (n + 1) θ s = hEnt (S := S) (A := A) s θ
+      + M.γ * ∑ a, p (S := S) (A := A) s a θ
+        * ∑ s', (M.P s a) s' * WH M n θ s' := rfl
+
+/-- The `θ`-derivative of `WH`: the rung derivative `dhEnt` plus the
+`G7b`-shaped transport of the tail. -/
+noncomputable def DWH : ℕ → E S A → S → (E S A →L[ℝ] ℝ)
+  | 0, _, _ => 0
+  | n + 1, θ, s => dhEnt (S := S) (A := A) s θ
+      + M.γ • (dg (S := S) (A := A) s
+            (fun a => ∑ s', (M.P s a) s' * WH M n θ s') θ
+          + ∑ a, (p (S := S) (A := A) s a θ)
+              • ∑ s', ((M.P s a) s' • DWH n θ s'))
+
+@[simp] theorem DWH_zero (θ : E S A) (s : S) : DWH M 0 θ s = 0 := rfl
+
+theorem DWH_succ (n : ℕ) (θ : E S A) (s : S) :
+    DWH M (n + 1) θ s = dhEnt (S := S) (A := A) s θ
+      + M.γ • (dg (S := S) (A := A) s
+            (fun a => ∑ s', (M.P s a) s' * WH M n θ s') θ
+          + ∑ a, (p (S := S) (A := A) s a θ)
+              • ∑ s', ((M.P s a) s' • DWH M n θ s')) := rfl
+
+/-- **`DWH` is the derivative of `WH`.** -/
+theorem hasFDeriv_WH (n : ℕ) (θ : E S A) (s : S) :
+    HasFDerivAt (fun t : E S A => WH M n t s) (DWH M n θ s) θ := by
+  induction n generalizing s θ with
+  | zero => simpa [WH] using (hasFDerivAt_const (0 : ℝ) θ)
+  | succ n ih =>
+    rw [DWH_succ]
+    have hfun : (fun t : E S A => WH M (n + 1) t s)
+        = fun t : E S A => hEnt (S := S) (A := A) s t
+            + M.γ * ∑ a, p (S := S) (A := A) s a t
+              * ∑ s', (M.P s a) s' * WH M n t s' := rfl
+    rw [hfun]
+    refine HasFDerivAt.add (hasFDeriv_hEnt (S := S) (A := A) s θ) ?_
+    -- the tail: `∑_a p_a Q_a(θ)` where `Q_a(θ) = ∑_{s'} P WH n θ s'`
+    have hinner : HasFDerivAt
+        (fun t : E S A => ∑ a, p (S := S) (A := A) s a t
+          * ∑ s', (M.P s a) s' * WH M n t s')
+        (dg (S := S) (A := A) s (fun a => ∑ s', (M.P s a) s' * WH M n θ s') θ
+          + ∑ a, (p (S := S) (A := A) s a θ)
+              • ∑ s', ((M.P s a) s' • DWH M n θ s')) θ := by
+      have key : (fun t : E S A => ∑ a, p (S := S) (A := A) s a t
+            * ∑ s', (M.P s a) s' * WH M n t s')
+          = ∑ a : A, (fun t : E S A => p (S := S) (A := A) s a t
+              * ∑ s', (M.P s a) s' * WH M n t s') := by
+        funext t; simp [Finset.sum_apply]
+      have hs : HasFDerivAt
+          (fun t : E S A => ∑ a, p (S := S) (A := A) s a t
+            * ∑ s', (M.P s a) s' * WH M n t s')
+          (∑ a : A, ((∑ s', (M.P s a) s' * WH M n θ s')
+              • dp (S := S) (A := A) s a θ
+            + (p (S := S) (A := A) s a θ)
+              • ∑ s', ((M.P s a) s' • DWH M n θ s'))) θ := by
+        rw [key]
+        refine HasFDerivAt.sum (fun a _ => ?_)
+        have htail : HasFDerivAt (fun t : E S A => ∑ s', (M.P s a) s' * WH M n t s')
+            (∑ s' : S, ((M.P s a) s' • DWH M n θ s')) θ := by
+          have k2 : (fun t : E S A => ∑ s', (M.P s a) s' * WH M n t s')
+              = ∑ s' : S, (fun t : E S A => (M.P s a) s' * WH M n t s') := by
+            funext t; simp [Finset.sum_apply]
+          rw [k2]
+          exact HasFDerivAt.sum (fun s' _ => (ih θ s').const_mul ((M.P s a) s'))
+        have hprod := (hasFDeriv_p (S := S) (A := A) s a θ).mul htail
+        refine hprod.congr_fderiv ?_
+        ext v
+        simp only [add_apply, smul_apply, smul_eq_mul]
+        ring
+      refine hs.congr_fderiv ?_
+      rw [Finset.sum_add_distrib]
+      congr 1
+      exact sum_smul_dp_eq_dg (S := S) (A := A) s
+        (fun a => ∑ s', (M.P s a) s' * WH M n θ s') θ
+    exact hinner.const_mul M.γ
