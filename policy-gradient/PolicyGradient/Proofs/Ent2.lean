@@ -190,6 +190,120 @@ theorem hasFDeriv_hEnt (s : S) (θ : E S A) :
       • (pr (S := S) (A := A) (s, b))) = _
   exact (neg_smul _ _).symm
 
+
+/-! ### Bounds on the entropy score
+
+**VERBATIM, Mei et al., Eqs. (437)–(439)** (the `ℓ¹` bound):
+
+> $\|H(\pi_{\theta_\alpha}(\cdot|s))\log\pi_{\theta_\alpha}(\cdot|s)\|_1
+>  = \sum_a\big|\pi_{\theta_\alpha}(a|s)\cdot\log\pi_{\theta_\alpha}(a|s)
+>    -\pi_{\theta_\alpha}(\cdot|s)^\top\log\pi_{\theta_\alpha}(\cdot|s)\big|$
+> $\le\sum_a\big(\pi_{\theta_\alpha}(a|s)\cdot|\log\pi_{\theta_\alpha}(a|s)|
+>    +\pi_{\theta_\alpha}(\cdot|s)^\top\log\pi_{\theta_\alpha}(\cdot|s)\big)$
+> $=-2\cdot\sum_a\pi_{\theta_\alpha}(a|s)\cdot\log\pi_{\theta_\alpha}(a|s)
+>    \le 2\cdot\log A.$
+
+**VERBATIM, Eqs. (462)–(464)** (the `ℓ^∞` bound):
+
+> $\|H(\pi_{\theta_\alpha}(\cdot|s))(-\log\pi_{\theta_\alpha}(\cdot|s))\|_\infty
+>  =\max_a\big|\pi_{\theta_\alpha}(a|s)\cdot\big(-\log\pi_{\theta_\alpha}(a|s)
+>    +\pi_{\theta_\alpha}(\cdot|s)^\top\log\pi_{\theta_\alpha}(\cdot|s)\big)\big|$
+> $\le\max_a\big(-\pi_{\theta_\alpha}(a|s)\cdot\log\pi_{\theta_\alpha}(a|s)
+>    -\pi_{\theta_\alpha}(\cdot|s)^\top\log\pi_{\theta_\alpha}(\cdot|s)\big)$
+> $\le\frac1e+\log A$
+> $\quad\big(\text{since }-x\cdot\log x\le\frac1e\text{ for all }x\in[0,1]\big).$
+
+Both are proved below for `entCoef`, which is exactly Mei's
+`H(π_θ(·|s))(−log π_θ(·|s))`. -/
+
+/-- **`-x log x ≤ 1/e` on `(0,1]`** — Mei's parenthetical in Eq. (464).
+
+From `log t ≤ t - 1` at `t = 1/(e·x)`: `-log x - 1 ≤ 1/(e x) - 1`. -/
+theorem neg_mul_log_le_inv_e {x : ℝ} (hx : 0 < x) :
+    -(x * Real.log x) ≤ (Real.exp 1)⁻¹ := by
+  have hex : (0:ℝ) < Real.exp 1 := Real.exp_pos 1
+  have ht : (0:ℝ) < 1 / (Real.exp 1 * x) := by positivity
+  have h := Real.log_le_sub_one_of_pos ht
+  rw [one_div, Real.log_inv, Real.log_mul (ne_of_gt hex) (ne_of_gt hx), Real.log_exp] at h
+  -- `-(1 + log x) ≤ 1/(e x) - 1`, i.e. `-log x ≤ 1/(e x)`
+  have hlog : -Real.log x ≤ 1 / (Real.exp 1 * x) := by rw [one_div]; linarith
+  have := mul_le_mul_of_nonneg_left hlog (le_of_lt hx)
+  calc -(x * Real.log x) = x * (-Real.log x) := by ring
+    _ ≤ x * (1 / (Real.exp 1 * x)) := this
+    _ = (Real.exp 1)⁻¹ := by field_simp
+
+/-- `0 ≤ p_b · (-log p_b) ≤ 1/e` — each entropy summand is small. -/
+theorem p_neg_log_bounds (s : S) (b : A) (θ : E S A) :
+    0 ≤ p (S := S) (A := A) s b θ * (-Real.log (p (S := S) (A := A) s b θ))
+      ∧ p (S := S) (A := A) s b θ * (-Real.log (p (S := S) (A := A) s b θ))
+        ≤ (Real.exp 1)⁻¹ := by
+  have hpos : 0 < p (S := S) (A := A) s b θ := softmax_pos _ b
+  have hle : p (S := S) (A := A) s b θ ≤ 1 := p_le_one (S := S) (A := A) s b θ
+  refine ⟨mul_nonneg (le_of_lt hpos) ?_, ?_⟩
+  · have : Real.log (p (S := S) (A := A) s b θ) ≤ 0 := Real.log_nonpos (le_of_lt hpos) hle
+    linarith
+  · have := neg_mul_log_le_inv_e (x := p (S := S) (A := A) s b θ) hpos
+    linarith
+
+/-- **The `ℓ^∞` bound, Mei Eq. (464): `|entCoef| ≤ 1/e + log A`.** -/
+theorem abs_entCoef_le (s : S) (θ : E S A) (b : A) :
+    |entCoef (S := S) (A := A) s θ b| ≤ (Real.exp 1)⁻¹ + Real.log (Fintype.card A) := by
+  rw [entCoef]
+  have hpos : 0 < p (S := S) (A := A) s b θ := softmax_pos _ b
+  have hb := p_neg_log_bounds (S := S) (A := A) s b θ
+  have hHn := hEnt_nonneg (S := S) (A := A) s θ
+  have hHl := hEnt_le_log (S := S) (A := A) s θ
+  have hple := p_le_one (S := S) (A := A) s b θ
+  rw [mul_sub]
+  have hlo : -((Real.exp 1)⁻¹ + Real.log (Fintype.card A))
+      ≤ p (S := S) (A := A) s b θ * (-Real.log (p (S := S) (A := A) s b θ))
+        - p (S := S) (A := A) s b θ * hEnt (S := S) (A := A) s θ := by
+    have h1 : p (S := S) (A := A) s b θ * hEnt (S := S) (A := A) s θ
+        ≤ 1 * Real.log (Fintype.card A) :=
+      mul_le_mul hple hHl hHn zero_le_one
+    have he : (0:ℝ) ≤ (Real.exp 1)⁻¹ := by positivity
+    linarith [hb.1]
+  have hhi : p (S := S) (A := A) s b θ * (-Real.log (p (S := S) (A := A) s b θ))
+        - p (S := S) (A := A) s b θ * hEnt (S := S) (A := A) s θ
+      ≤ (Real.exp 1)⁻¹ + Real.log (Fintype.card A) := by
+    have h2 : 0 ≤ p (S := S) (A := A) s b θ * hEnt (S := S) (A := A) s θ :=
+      mul_nonneg (le_of_lt hpos) hHn
+    have hL : (0:ℝ) ≤ Real.log (Fintype.card A) := log_card_nonneg (A := A)
+    linarith [hb.2]
+  exact abs_le.mpr ⟨hlo, hhi⟩
+
+/-- **The `ℓ¹` bound, Mei Eq. (439): `∑_b |entCoef| ≤ 2 log A`.**
+
+Exactly Mei's chain: the triangle inequality splits `|p_b(-log p_b) - p_b·H|`
+into `p_b(-log p_b) + p_b·H` (both summands are already nonnegative, so the
+absolute values are free), and both sums are `H ≤ log A`. -/
+theorem sum_abs_entCoef_le (s : S) (θ : E S A) :
+    ∑ b, |entCoef (S := S) (A := A) s θ b| ≤ 2 * Real.log (Fintype.card A) := by
+  have hHn := hEnt_nonneg (S := S) (A := A) s θ
+  have hHl := hEnt_le_log (S := S) (A := A) s θ
+  have hterm : ∀ b : A, |entCoef (S := S) (A := A) s θ b|
+      ≤ p (S := S) (A := A) s b θ * (-Real.log (p (S := S) (A := A) s b θ))
+        + p (S := S) (A := A) s b θ * hEnt (S := S) (A := A) s θ := by
+    intro b
+    have hb := p_neg_log_bounds (S := S) (A := A) s b θ
+    have hpn : 0 ≤ p (S := S) (A := A) s b θ := p_nonneg (S := S) (A := A) s b θ
+    rw [entCoef, mul_sub]
+    refine (abs_sub _ _).trans (add_le_add ?_ ?_)
+    · rw [abs_of_nonneg hb.1]
+    · rw [abs_of_nonneg (mul_nonneg hpn hHn)]
+  calc ∑ b, |entCoef (S := S) (A := A) s θ b|
+      ≤ ∑ b, (p (S := S) (A := A) s b θ * (-Real.log (p (S := S) (A := A) s b θ))
+          + p (S := S) (A := A) s b θ * hEnt (S := S) (A := A) s θ) :=
+        Finset.sum_le_sum fun b _ => hterm b
+    _ = hEnt (S := S) (A := A) s θ + hEnt (S := S) (A := A) s θ := by
+        rw [Finset.sum_add_distrib, ← hEnt_eq_sum, ← Finset.sum_mul, p_sum_eq_one, one_mul]
+    _ ≤ 2 * Real.log (Fintype.card A) := by linarith
+
+/-- **`‖dhEnt‖ ≤ 2 log A`** — Mei's Eq. (442), the first-derivative bound. -/
+theorem norm_dhEnt_le (s : S) (θ : E S A) :
+    ‖dhEnt (S := S) (A := A) s θ‖ ≤ 2 * Real.log (Fintype.card A) :=
+  (norm_comb_le s (entCoef (S := S) (A := A) s θ)).trans
+    (sum_abs_entCoef_le (S := S) (A := A) s θ)
 end Ent2
 
 end Proofs
