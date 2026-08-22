@@ -1,0 +1,232 @@
+
+/-! ### The ladder's Lipschitz recursion
+
+The final constant. Mei's Lemma 14 asserts `(4 + 8 log A)/(1−γ)³`. The constant
+proved here is
+
+  `entBeta := (entL + 12 log A)/(1−γ)³ = (2 + 1/e + 17 log A)/(1−γ)³`,
+
+which is **weaker** than Mei's in the `log A` coefficient (17 vs 8) and in the
+constant term (`2 + 1/e ≈ 2.37` vs 4 — so the constant term is *sharper*).
+The loss is entirely attributable to `entL`'s `5 log A` (Mei's Eq. 469 gives
+`3(1 + log A)`) and to the crude `12 log A` slack taken in the recursion below
+in exchange for a one-line fixed-point check. No step here is an
+approximation of the paper: every inequality is proved. -/
+
+/-- The smoothness constant proved in this file. -/
+noncomputable def entBeta (A : Type*) [Fintype A] (γ : ℝ) : ℝ :=
+  (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - γ) ^ 3
+
+/-- `WH` is Lipschitz, uniformly in the horizon, with the gradient bound. -/
+theorem WH_lipschitz (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ₁ θ₂ : E S A) (s : S) :
+    |WH M n θ₁ s - WH M n θ₂ s|
+      ≤ 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 * ‖θ₁ - θ₂‖ := by
+  have hmvt := Convex.norm_image_sub_le_of_norm_fderiv_le
+    (f := fun t : E S A => WH M n t s) (s := (Set.univ : Set (E S A)))
+    (C := 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2)
+    (fun x _ => (hasFDeriv_WH M n x s).differentiableAt)
+    (fun x _ => by rw [(hasFDeriv_WH M n x s).fderiv]; exact norm_DWH_le M hγ₀ hγ₁ n x s)
+    convex_univ (Set.mem_univ θ₂) (Set.mem_univ θ₁)
+  simpa [Real.norm_eq_abs] using hmvt
+
+/-- **The key induction, Mei Lemma 14 at finite horizon.**
+
+`‖DWH (n+1) θ₁ s − DWH (n+1) θ₂ s‖` is bounded by
+`entL·‖Δθ‖` (the rung, `dhEnt_lipschitz`) plus `γ` times
+`[4 log A/(1−γ) + 4 log A/(1−γ)²]·‖Δθ‖` (the `dg` term, via `dg_lipschitz4`
+and `dg_sub`) plus `γ` times `[4 log A/(1−γ)² + Λ]·‖Δθ‖` (the tail, exactly
+`G7b`'s `hB` shape). `entBeta` is a fixed point of that recursion. -/
+theorem DWH_lipschitz (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ₁ θ₂ : E S A) (s : S) :
+    ‖DWH M n θ₁ s - DWH M n θ₂ s‖ ≤ entBeta (A := A) M.γ * ‖θ₁ - θ₂‖ := by
+  have hpos : 0 < 1 - M.γ := by linarith
+  have hL := log_card_nonneg (A := A)
+  have hLn := entL_nonneg (A := A)
+  have hdn : (0:ℝ) ≤ ‖θ₁ - θ₂‖ := norm_nonneg _
+  have hβ : (0:ℝ) ≤ entBeta (A := A) M.γ := by
+    unfold entBeta; positivity
+  induction n generalizing s with
+  | zero =>
+    simp only [DWH_zero, sub_zero, norm_zero]
+    positivity
+  | succ n ih =>
+    rw [DWH_succ, DWH_succ]
+    set Q : E S A → A → ℝ := fun θ a => ∑ s', (M.P s a) s' * WH M n θ s' with hQ
+    set T : E S A → A → (E S A →L[ℝ] ℝ) :=
+      fun θ a => ∑ s', ((M.P s a) s' • DWH M n θ s') with hT
+    set D : ℝ := 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 with hD
+    have hD0 : (0:ℝ) ≤ D := by rw [hD]; positivity
+    have hQb : ∀ θ a, |Q θ a| ≤ Real.log (Fintype.card A) / (1 - M.γ) := by
+      intro θ a
+      calc |Q θ a| ≤ ∑ s', |(M.P s a) s' * WH M n θ s'| := Finset.abs_sum_le_sum_abs _ _
+        _ = ∑ s', (M.P s a) s' * |WH M n θ s'| := by
+            refine Finset.sum_congr rfl fun s' _ => ?_
+            rw [abs_mul, abs_of_nonneg ((M.P s a).nonneg s')]
+        _ ≤ ∑ s', (M.P s a) s' * (Real.log (Fintype.card A) / (1 - M.γ)) :=
+            Finset.sum_le_sum fun s' _ =>
+              mul_le_mul_of_nonneg_left (abs_WH_le M hγ₀ hγ₁ n θ s') ((M.P s a).nonneg s')
+        _ = Real.log (Fintype.card A) / (1 - M.γ) := by
+            rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+    have hQd : ∀ a, |Q θ₁ a - Q θ₂ a| ≤ D * ‖θ₁ - θ₂‖ := by
+      intro a
+      have hexp : Q θ₁ a - Q θ₂ a = ∑ s', (M.P s a) s' * (WH M n θ₁ s' - WH M n θ₂ s') := by
+        rw [hQ, ← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun s' _ => by ring
+      rw [hexp]
+      calc |∑ s', (M.P s a) s' * (WH M n θ₁ s' - WH M n θ₂ s')|
+          ≤ ∑ s', |(M.P s a) s' * (WH M n θ₁ s' - WH M n θ₂ s')| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ = ∑ s', (M.P s a) s' * |WH M n θ₁ s' - WH M n θ₂ s'| := by
+            refine Finset.sum_congr rfl fun s' _ => ?_
+            rw [abs_mul, abs_of_nonneg ((M.P s a).nonneg s')]
+        _ ≤ ∑ s', (M.P s a) s' * (D * ‖θ₁ - θ₂‖) :=
+            Finset.sum_le_sum fun s' _ =>
+              mul_le_mul_of_nonneg_left (WH_lipschitz M hγ₀ hγ₁ n θ₁ θ₂ s')
+                ((M.P s a).nonneg s')
+        _ = D * ‖θ₁ - θ₂‖ := by rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+    have hTb : ∀ θ a, ‖T θ a‖ ≤ D := by
+      intro θ a
+      calc ‖T θ a‖ ≤ ∑ s', ‖(M.P s a) s' • DWH M n θ s'‖ := norm_sum_le _ _
+        _ = ∑ s', (M.P s a) s' * ‖DWH M n θ s'‖ := by
+            refine Finset.sum_congr rfl fun s' _ => ?_
+            rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg ((M.P s a).nonneg s')]
+        _ ≤ ∑ s', (M.P s a) s' * D :=
+            Finset.sum_le_sum fun s' _ =>
+              mul_le_mul_of_nonneg_left (norm_DWH_le M hγ₀ hγ₁ n θ s') ((M.P s a).nonneg s')
+        _ = D := by rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+    have hTd : ∀ a, ‖T θ₁ a - T θ₂ a‖ ≤ entBeta (A := A) M.γ * ‖θ₁ - θ₂‖ := by
+      intro a
+      have hexp : T θ₁ a - T θ₂ a
+          = ∑ s', ((M.P s a) s' • (DWH M n θ₁ s' - DWH M n θ₂ s')) := by
+        rw [hT, ← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun s' _ => by rw [smul_sub]
+      rw [hexp]
+      calc ‖∑ s', ((M.P s a) s' • (DWH M n θ₁ s' - DWH M n θ₂ s'))‖
+          ≤ ∑ s', ‖(M.P s a) s' • (DWH M n θ₁ s' - DWH M n θ₂ s')‖ := norm_sum_le _ _
+        _ = ∑ s', (M.P s a) s' * ‖DWH M n θ₁ s' - DWH M n θ₂ s'‖ := by
+            refine Finset.sum_congr rfl fun s' _ => ?_
+            rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg ((M.P s a).nonneg s')]
+        _ ≤ ∑ s', (M.P s a) s' * (entBeta (A := A) M.γ * ‖θ₁ - θ₂‖) :=
+            Finset.sum_le_sum fun s' _ =>
+              mul_le_mul_of_nonneg_left (ih s') ((M.P s a).nonneg s')
+        _ = entBeta (A := A) M.γ * ‖θ₁ - θ₂‖ := by
+            rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+    -- the `dg` piece
+    have hA : ‖dg (S := S) (A := A) s (Q θ₁) θ₁ - dg (S := S) (A := A) s (Q θ₂) θ₂‖
+        ≤ (4 * (Real.log (Fintype.card A) / (1 - M.γ)) + 2 * D) * ‖θ₁ - θ₂‖ := by
+      have hsp : dg (S := S) (A := A) s (Q θ₁) θ₁ - dg (S := S) (A := A) s (Q θ₂) θ₂
+          = (dg (S := S) (A := A) s (Q θ₁) θ₁ - dg (S := S) (A := A) s (Q θ₁) θ₂)
+            + (dg (S := S) (A := A) s (Q θ₁) θ₂ - dg (S := S) (A := A) s (Q θ₂) θ₂) := by
+        abel
+      rw [hsp]
+      refine le_trans (norm_add_le _ _) ?_
+      have h1 : ‖dg (S := S) (A := A) s (Q θ₁) θ₁ - dg (S := S) (A := A) s (Q θ₁) θ₂‖
+          ≤ 4 * (Real.log (Fintype.card A) / (1 - M.γ)) * ‖θ₁ - θ₂‖ :=
+        dg_lipschitz4 s (Q θ₁) (Real.log (Fintype.card A) / (1 - M.γ)) (hQb θ₁) θ₁ θ₂
+      have h2 : ‖dg (S := S) (A := A) s (Q θ₁) θ₂ - dg (S := S) (A := A) s (Q θ₂) θ₂‖
+          ≤ 2 * (D * ‖θ₁ - θ₂‖) := by
+        rw [dg_sub]
+        exact norm_dg_le s (fun a => Q θ₁ a - Q θ₂ a) _ hQd θ₂
+      have := add_le_add h1 h2
+      nlinarith
+    -- the tail piece, exactly `G7b`'s `hB`
+    have hB : ‖(∑ a, (p (S := S) (A := A) s a θ₁) • T θ₁ a)
+          - ∑ a, (p (S := S) (A := A) s a θ₂) • T θ₂ a‖
+        ≤ (2 * D + entBeta (A := A) M.γ) * ‖θ₁ - θ₂‖ := by
+      have hsp : (∑ a, (p (S := S) (A := A) s a θ₁) • T θ₁ a)
+            - ∑ a, (p (S := S) (A := A) s a θ₂) • T θ₂ a
+          = ∑ a, ((p (S := S) (A := A) s a θ₁ - p (S := S) (A := A) s a θ₂) • T θ₁ a
+              + (p (S := S) (A := A) s a θ₂) • (T θ₁ a - T θ₂ a)) := by
+        rw [← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun a _ => by module
+      rw [hsp]
+      refine le_trans (norm_sum_le _ _) ?_
+      have hterm : ∀ a : A,
+          ‖(p (S := S) (A := A) s a θ₁ - p (S := S) (A := A) s a θ₂) • T θ₁ a
+            + (p (S := S) (A := A) s a θ₂) • (T θ₁ a - T θ₂ a)‖
+          ≤ |p (S := S) (A := A) s a θ₁ - p (S := S) (A := A) s a θ₂| * D
+            + p (S := S) (A := A) s a θ₂ * (entBeta (A := A) M.γ * ‖θ₁ - θ₂‖) := by
+        intro a
+        refine le_trans (norm_add_le _ _) (add_le_add ?_ ?_)
+        · rw [norm_smul, Real.norm_eq_abs]
+          exact mul_le_mul_of_nonneg_left (hTb θ₁ a) (abs_nonneg _)
+        · rw [norm_smul, Real.norm_eq_abs,
+            abs_of_nonneg (p_nonneg (S := S) (A := A) s a θ₂)]
+          exact mul_le_mul_of_nonneg_left (hTd a) (p_nonneg (S := S) (A := A) s a θ₂)
+      calc ∑ a, ‖(p (S := S) (A := A) s a θ₁ - p (S := S) (A := A) s a θ₂) • T θ₁ a
+              + (p (S := S) (A := A) s a θ₂) • (T θ₁ a - T θ₂ a)‖
+          ≤ ∑ a, (|p (S := S) (A := A) s a θ₁ - p (S := S) (A := A) s a θ₂| * D
+              + p (S := S) (A := A) s a θ₂ * (entBeta (A := A) M.γ * ‖θ₁ - θ₂‖)) :=
+            Finset.sum_le_sum fun a _ => hterm a
+        _ = (∑ a, |p (S := S) (A := A) s a θ₁ - p (S := S) (A := A) s a θ₂|) * D
+              + entBeta (A := A) M.γ * ‖θ₁ - θ₂‖ := by
+            rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.sum_mul,
+              p_sum_eq_one, one_mul]
+        _ ≤ (2 * ‖θ₁ - θ₂‖) * D + entBeta (A := A) M.γ * ‖θ₁ - θ₂‖ := by
+            have hp := sum_abs_p_sub_le (S := S) (A := A) s θ₁ θ₂
+            nlinarith
+        _ = (2 * D + entBeta (A := A) M.γ) * ‖θ₁ - θ₂‖ := by ring
+    -- combine
+    have hcomb : ‖(dhEnt (S := S) (A := A) s θ₁
+          + M.γ • (dg (S := S) (A := A) s (Q θ₁) θ₁
+            + ∑ a, (p (S := S) (A := A) s a θ₁) • T θ₁ a))
+        - (dhEnt (S := S) (A := A) s θ₂
+          + M.γ • (dg (S := S) (A := A) s (Q θ₂) θ₂
+            + ∑ a, (p (S := S) (A := A) s a θ₂) • T θ₂ a))‖
+        ≤ entL (A := A) * ‖θ₁ - θ₂‖
+          + M.γ * (((4 * (Real.log (Fintype.card A) / (1 - M.γ)) + 2 * D)
+              + (2 * D + entBeta (A := A) M.γ)) * ‖θ₁ - θ₂‖) := by
+      have hre : (dhEnt (S := S) (A := A) s θ₁
+            + M.γ • (dg (S := S) (A := A) s (Q θ₁) θ₁
+              + ∑ a, (p (S := S) (A := A) s a θ₁) • T θ₁ a))
+          - (dhEnt (S := S) (A := A) s θ₂
+            + M.γ • (dg (S := S) (A := A) s (Q θ₂) θ₂
+              + ∑ a, (p (S := S) (A := A) s a θ₂) • T θ₂ a))
+          = (dhEnt (S := S) (A := A) s θ₁ - dhEnt (S := S) (A := A) s θ₂)
+            + M.γ • ((dg (S := S) (A := A) s (Q θ₁) θ₁
+                - dg (S := S) (A := A) s (Q θ₂) θ₂)
+              + ((∑ a, (p (S := S) (A := A) s a θ₁) • T θ₁ a)
+                - ∑ a, (p (S := S) (A := A) s a θ₂) • T θ₂ a)) := by
+        rw [smul_add, smul_sub, smul_sub]; abel
+      rw [hre]
+      refine le_trans (norm_add_le _ _)
+        (add_le_add (dhEnt_lipschitz (S := S) (A := A) s θ₁ θ₂) ?_)
+      rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hγ₀]
+      refine mul_le_mul_of_nonneg_left ?_ hγ₀
+      refine le_trans (norm_add_le _ _) ?_
+      have := add_le_add hA hB
+      linarith
+    refine le_trans hcomb ?_
+    -- the fixed-point check
+    have hkey : entL (A := A)
+        + M.γ * ((4 * (Real.log (Fintype.card A) / (1 - M.γ)) + 2 * D)
+          + (2 * D + entBeta (A := A) M.γ))
+        ≤ entBeta (A := A) M.γ := by
+      have hDexp : D = 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := hD
+      have hβexp : entBeta (A := A) M.γ
+          = (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3 := rfl
+      rw [hDexp, hβexp, ← sub_nonneg]
+      have hexpand : (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3
+          - (entL (A := A)
+            + M.γ * ((4 * (Real.log (Fintype.card A) / (1 - M.γ))
+                + 2 * (2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2))
+              + (2 * (2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2)
+                + (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3)))
+          = (entL (A := A) * (1 - (1 - M.γ) ^ 3 - M.γ)
+              + Real.log (Fintype.card A)
+                * (12 - 12 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ)))
+            / (1 - M.γ) ^ 3 := by
+        field_simp; ring
+      rw [hexpand]
+      refine div_nonneg ?_ (by positivity)
+      have hγ1 : M.γ ≤ 1 := le_of_lt hγ₁
+      have hg0 : (0:ℝ) ≤ M.γ := hγ₀
+      have h1 : (0:ℝ) ≤ entL (A := A) * (1 - (1 - M.γ) ^ 3 - M.γ) := by
+        have : (0:ℝ) ≤ 1 - (1 - M.γ) ^ 3 - M.γ := by nlinarith
+        exact mul_nonneg hLn this
+      have h2 : (0:ℝ) ≤ Real.log (Fintype.card A)
+          * (12 - 12 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ)) := by
+        have : (0:ℝ) ≤ 12 - 12 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ) := by
+          nlinarith
+        exact mul_nonneg hL this
+      linarith
+    nlinarith [hdn]
