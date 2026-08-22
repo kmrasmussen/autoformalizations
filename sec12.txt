@@ -1,0 +1,104 @@
+
+/-! ## 3. The infinite-horizon limit
+
+Exactly `G7b`'s telescoping argument: the horizon increments of the gradient are
+dominated by a summable sequence *uniformly in `θ` and `s`*, so the series
+converges uniformly and `hasFDerivAt_of_tendstoUniformly` transfers the
+derivative to the limit. -/
+
+/-- The value increments decay geometrically: each extra rung of horizon adds
+one discounted copy of an entropy, bounded by `log A`. -/
+theorem abs_WH_succ_sub (hγ₀ : 0 ≤ M.γ) (n : ℕ) (θ : E S A) (s : S) :
+    |WH M (n + 1) θ s - WH M n θ s| ≤ Real.log (Fintype.card A) * M.γ ^ n := by
+  have hL := log_card_nonneg (A := A)
+  induction n generalizing s with
+  | zero =>
+    simp only [WH_zero, sub_zero, pow_zero, mul_one, WH_succ]
+    have hz : ∀ a : A, ∑ s', (M.P s a) s' * (0:ℝ) = 0 := by intro a; simp
+    have : M.γ * ∑ a, p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * (0:ℝ) = 0 := by
+      rw [Finset.sum_congr rfl (fun a _ => by rw [hz a]; ring :
+        ∀ a ∈ (univ : Finset A), p (S := S) (A := A) s a θ
+          * ∑ s', (M.P s a) s' * (0:ℝ) = 0)]
+      simp
+    rw [this, add_zero]
+    rw [abs_of_nonneg (hEnt_nonneg (S := S) (A := A) s θ)]
+    exact hEnt_le_log (S := S) (A := A) s θ
+  | succ n ih =>
+    rw [WH_succ, WH_succ]
+    have hexp : (hEnt (S := S) (A := A) s θ
+          + M.γ * ∑ a, p (S := S) (A := A) s a θ
+            * ∑ s', (M.P s a) s' * WH M (n + 1) θ s')
+        - (hEnt (S := S) (A := A) s θ
+          + M.γ * ∑ a, p (S := S) (A := A) s a θ
+            * ∑ s', (M.P s a) s' * WH M n θ s')
+        = M.γ * ∑ a, p (S := S) (A := A) s a θ
+            * ∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s') := by
+      have hd : ∀ a : A, ∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')
+          = (∑ s', (M.P s a) s' * WH M (n + 1) θ s')
+            - ∑ s', (M.P s a) s' * WH M n θ s' := by
+        intro a
+        rw [← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun s' _ => by ring
+      rw [Finset.sum_congr rfl (fun a _ => by rw [hd a] :
+        ∀ a ∈ (univ : Finset A), p (S := S) (A := A) s a θ
+          * ∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')
+          = p (S := S) (A := A) s a θ
+            * ((∑ s', (M.P s a) s' * WH M (n + 1) θ s')
+              - ∑ s', (M.P s a) s' * WH M n θ s'))]
+      rw [Finset.sum_congr rfl (fun a _ => by ring :
+        ∀ a ∈ (univ : Finset A), p (S := S) (A := A) s a θ
+          * ((∑ s', (M.P s a) s' * WH M (n + 1) θ s')
+            - ∑ s', (M.P s a) s' * WH M n θ s')
+          = p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * WH M (n + 1) θ s'
+            - p (S := S) (A := A) s a θ * ∑ s', (M.P s a) s' * WH M n θ s')]
+      rw [Finset.sum_sub_distrib]; ring
+    rw [hexp, abs_mul, abs_of_nonneg hγ₀]
+    have hin : |∑ a, p (S := S) (A := A) s a θ
+        * ∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')|
+        ≤ Real.log (Fintype.card A) * M.γ ^ n := by
+      calc |∑ a, p (S := S) (A := A) s a θ
+              * ∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')|
+          ≤ ∑ a, |p (S := S) (A := A) s a θ
+              * ∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ = ∑ a, p (S := S) (A := A) s a θ
+              * |∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')| := by
+            refine Finset.sum_congr rfl fun a _ => ?_
+            rw [abs_mul, abs_of_nonneg (p_nonneg (S := S) (A := A) s a θ)]
+        _ ≤ ∑ a, p (S := S) (A := A) s a θ * (Real.log (Fintype.card A) * M.γ ^ n) := by
+            refine Finset.sum_le_sum fun a _ => ?_
+            refine mul_le_mul_of_nonneg_left ?_ (p_nonneg (S := S) (A := A) s a θ)
+            calc |∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')|
+                ≤ ∑ s', |(M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')| :=
+                  Finset.abs_sum_le_sum_abs _ _
+              _ = ∑ s', (M.P s a) s' * |WH M (n + 1) θ s' - WH M n θ s'| := by
+                  refine Finset.sum_congr rfl fun s' _ => ?_
+                  rw [abs_mul, abs_of_nonneg ((M.P s a).nonneg s')]
+              _ ≤ ∑ s', (M.P s a) s' * (Real.log (Fintype.card A) * M.γ ^ n) :=
+                  Finset.sum_le_sum fun s' _ =>
+                    mul_le_mul_of_nonneg_left (ih s') ((M.P s a).nonneg s')
+              _ = Real.log (Fintype.card A) * M.γ ^ n := by
+                  rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+        _ = Real.log (Fintype.card A) * M.γ ^ n := by
+            rw [← Finset.sum_mul, p_sum_eq_one, one_mul]
+    calc M.γ * |∑ a, p (S := S) (A := A) s a θ
+            * ∑ s', (M.P s a) s' * (WH M (n + 1) θ s' - WH M n θ s')|
+        ≤ M.γ * (Real.log (Fintype.card A) * M.γ ^ n) :=
+          mul_le_mul_of_nonneg_left hin hγ₀
+      _ = Real.log (Fintype.card A) * M.γ ^ (n + 1) := by rw [pow_succ]; ring
+
+/-- The dominating summable sequence for the gradient increments. -/
+noncomputable def domSeqH (A : Type*) [Fintype A] (γ : ℝ) (k : ℕ) : ℝ :=
+  (2 + 4 * Real.log (Fintype.card A)) * (k + 1) * γ ^ k
+
+theorem summable_domSeqH (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) :
+    Summable (domSeqH A M.γ) := by
+  have hnorm : ‖M.γ‖ < 1 := by rw [Real.norm_eq_abs, abs_of_nonneg hγ₀]; exact hγ₁
+  have h1 : Summable (fun k : ℕ => (k : ℝ) * M.γ ^ k) := by
+    simpa using (summable_pow_mul_geometric_of_norm_lt_one (R := ℝ) 1 hnorm)
+  have h2 : Summable (fun k : ℕ => M.γ ^ k) := summable_geometric_of_lt_one hγ₀ hγ₁
+  set c : ℝ := 2 + 4 * Real.log (Fintype.card A) with hc
+  have : Summable (fun k : ℕ => c * ((k : ℝ) * M.γ ^ k) + c * M.γ ^ k) :=
+    ((h1.mul_left c).add (h2.mul_left c))
+  refine this.congr (fun k => ?_)
+  unfold domSeqH; rw [← hc]; ring
