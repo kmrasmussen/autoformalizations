@@ -1,0 +1,9 @@
+    have hprθ : (pr (S := S) (A := A) (s, i)) θ = θ (s, i) := rfl
+    have hFb : (∑ x, P x * θ (s, x)) = Fbar := hFbar.symm
+    rw [hdp, hdg, hproj, hprθ, hFb]
+    rw [show w i = ∑ j : A, ((if i = j then (1:ℝ) else 0)) * w j from hwi]
+    -- everything is now a single sum over `j`; combine with `Finset.sum` lemmas
+    rw [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib, Finset.mul_sum, Finset.mul_sum,
+      ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    ring

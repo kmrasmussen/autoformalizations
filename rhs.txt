@@ -1,0 +1,8 @@
+  have hRHS : P i * (((∑ b : A, (P b) • (pr (S := S) (A := A) (s, b))) v
+            + (dg (S := S) (A := A) s (fun a => θ (s, a)) θ) v)
+            - (pr (S := S) (A := A) (s, i)) v)
+        + ((∑ x, P x * θ (s, x)) - (pr (S := S) (A := A) (s, i)) θ)
+          * (dp (S := S) (A := A) s i θ) v
+      = ∑ j : A, (((if i = j then (1:ℝ) else 0) * P j - P i * P j) * (Fbar - θ (s, i))
+          + P i * P j - P i * (P j * (θ (s, j) - Fbar))
+          - P i * (if i = j then (1:ℝ) else 0)) * w j := by

@@ -411,6 +411,157 @@ theorem hEnt_lipschitz (s : S) (θ₁ θ₂ : E S A) :
       exact norm_dhEnt_le (S := S) (A := A) s x)
     convex_univ (Set.mem_univ θ₂) (Set.mem_univ θ₁)
   simpa [Real.norm_eq_abs] using hmvt
+
+/-! ### The Hessian of the entropy rung
+
+**VERBATIM, Mei et al., Eqs. (449)–(454)** (the entries of `T(s,θ_α)`):
+
+> $T_{i,j}=\dfrac{d\{\pi_{\theta_\alpha}(i|s)\cdot(-\log\pi_{\theta_\alpha}(i|s)
+>   -h_{\theta_\alpha}(s))\}}{d\theta_\alpha(s,j)}$
+> $=\big(\delta_{ij}\pi_{\theta_\alpha}(j|s)-\pi_{\theta_\alpha}(i|s)
+>   \pi_{\theta_\alpha}(j|s)\big)\cdot\big(-\log\pi_{\theta_\alpha}(i|s)
+>   -h_{\theta_\alpha}(s)\big)$
+> $\quad+\pi_{\theta_\alpha}(i|s)\cdot\Big(-\frac{1}{\pi_{\theta_\alpha}(i|s)}
+>   \cdot\big(\delta_{ij}\pi_{\theta_\alpha}(j|s)-\pi_{\theta_\alpha}(i|s)
+>   \pi_{\theta_\alpha}(j|s)\big)-\pi_{\theta_\alpha}(j|s)\cdot
+>   \big(-\log\pi_{\theta_\alpha}(j|s)-h_{\theta_\alpha}(s)\big)\Big)$
+> $=\delta_{ij}\pi_{\theta_\alpha}(j|s)\cdot\big(-\log\pi_{\theta_\alpha}(i|s)
+>   -h_{\theta_\alpha}(s)-1\big)-\pi_{\theta_\alpha}(i|s)\pi_{\theta_\alpha}(j|s)
+>   \cdot\big(-\log\pi_{\theta_\alpha}(i|s)-h_{\theta_\alpha}(s)-1\big)$
+> $\quad-\pi_{\theta_\alpha}(i|s)\pi_{\theta_\alpha}(j|s)\cdot
+>   \big(-\log\pi_{\theta_\alpha}(j|s)-h_{\theta_\alpha}(s)\big).$
+
+In the notation here (`entFac b = −log p_b − h`, `entCoef b = p_b · entFac b`)
+this reads
+
+  `T i j = δ_ij p_j (f_i − 1) − p_i p_j (f_i − 1) − p_i p_j f_j`,
+
+which is `entHess` below.
+
+**Departure from the paper, and why.** Mei bounds the quadratic form
+`y^⊤ T y ≤ 3(1+log A)‖y‖²` (Eq. 469) and feeds it through a resolvent identity
+(his Eqs. 430, 476). This file instead keeps `G7b`'s architecture: `entHess` is
+used only to prove the *gradient map* `θ ↦ dhEnt s θ` globally Lipschitz, which
+is what the finite-horizon ladder of §3 consumes. The constant obtained here is
+`2 + 1/e + 5 log A`, weaker than Mei's `3(1+log A)` but proved rather than
+asserted; §3 records exactly where the two differ. -/
+
+/-- **Mei's Hessian `T(s,θ)` of the entropy rung**, Eq. (454), in the
+`entFac`/`entCoef` notation. -/
+noncomputable def entHess (s : S) (θ : E S A) (i j : A) : ℝ :=
+  (if i = j then (1:ℝ) else 0) * p (S := S) (A := A) s j θ
+      * (entFac (S := S) (A := A) s θ i - 1)
+    - p (S := S) (A := A) s i θ * p (S := S) (A := A) s j θ
+      * (entFac (S := S) (A := A) s θ i - 1)
+    - p (S := S) (A := A) s i θ * p (S := S) (A := A) s j θ
+      * entFac (S := S) (A := A) s θ j
+
+/-- The `i`-th row of the Hessian, as a linear functional on the parameter. -/
+noncomputable def dEntCoef (s : S) (θ : E S A) (i : A) : E S A →L[ℝ] ℝ :=
+  ∑ j : A, (entHess (S := S) (A := A) s θ i j) • (pr (S := S) (A := A) (s, j))
+
+/-- **`dEntCoef` is the derivative of `entCoef`.**
+
+`entCoef i = p_i · (θ̄ − θ_i)`, so the product rule gives
+`dp_i · (θ̄ − θ_i) + p_i · (dθ̄ − pr_i)`, with
+`dθ̄ = ∑_j p_j pr_j + dg` and `dg`'s `j`-th coefficient `p_j(θ_j − θ̄) = −entCoef j`.
+Collecting the coefficient of `pr (s,j)` and using `δ_ij p_i = δ_ij p_j`
+reproduces `entHess` entry for entry. -/
+theorem hasFDeriv_entCoef (s : S) (θ : E S A) (i : A) :
+    HasFDerivAt (fun t : E S A => entCoef (S := S) (A := A) s t i)
+      (dEntCoef (S := S) (A := A) s θ i) θ := by
+  have hfun : (fun t : E S A => entCoef (S := S) (A := A) s t i)
+      = fun t : E S A => p (S := S) (A := A) s i t
+          * ((∑ a, p (S := S) (A := A) s a t * t (s, a)) - t (s, i)) := by
+    funext t
+    rw [entCoef_eq_mul, entFac_eq]
+  rw [hfun]
+  have hbar : HasFDerivAt (fun t : E S A => ∑ b, p (S := S) (A := A) s b t * t (s, b))
+      ((∑ b : A, (p (S := S) (A := A) s b θ) • (pr (S := S) (A := A) (s, b)))
+        + dg (S := S) (A := A) s (fun a => θ (s, a)) θ) θ := by
+    have key : (fun t : E S A => ∑ b, p (S := S) (A := A) s b t * t (s, b))
+        = ∑ b : A, (fun t : E S A => p (S := S) (A := A) s b t * t (s, b)) := by
+      funext t; simp [Finset.sum_apply]
+    have hs : HasFDerivAt (fun t : E S A => ∑ b, p (S := S) (A := A) s b t * t (s, b))
+        (∑ b : A, ((p (S := S) (A := A) s b θ) • (pr (S := S) (A := A) (s, b))
+          + (θ (s, b)) • dp (S := S) (A := A) s b θ)) θ := by
+      rw [key]
+      refine HasFDerivAt.sum (fun b _ => ?_)
+      have h := (hasFDeriv_p (S := S) (A := A) s b θ).mul
+        ((pr (S := S) (A := A) (s, b)).hasFDerivAt (x := θ))
+      refine h.congr_fderiv ?_
+      ext v
+      simp only [add_apply, smul_apply, smul_eq_mul]
+      show p (S := S) (A := A) s b θ * (pr (S := S) (A := A) (s, b)) v
+          + (pr (S := S) (A := A) (s, b)) θ * (dp (S := S) (A := A) s b θ) v = _
+      show _ = p (S := S) (A := A) s b θ * (pr (S := S) (A := A) (s, b)) v
+          + θ (s, b) * (dp (S := S) (A := A) s b θ) v
+      rfl
+    refine hs.congr_fderiv ?_
+    rw [Finset.sum_add_distrib]
+    congr 1
+    have := sum_smul_dp_eq_dg (S := S) (A := A) s (fun a => θ (s, a)) θ
+    simpa using this
+  have hinner := hbar.sub ((pr (S := S) (A := A) (s, i)).hasFDerivAt (x := θ))
+  have hprod := (hasFDeriv_p (S := S) (A := A) s i θ).mul hinner
+  refine hprod.congr_fderiv ?_
+  ext v
+  set P : A → ℝ := fun b => p (S := S) (A := A) s b θ with hPdef
+  set w : A → ℝ := fun j => (pr (S := S) (A := A) (s, j)) v with hwdef
+  set Fbar : ℝ := ∑ a, P a * θ (s, a) with hFbar
+  -- The right-hand side of the product rule, evaluated at `v`.
+  have hRHS : P i * (((∑ b : A, (P b) • (pr (S := S) (A := A) (s, b))) v
+            + (dg (S := S) (A := A) s (fun a => θ (s, a)) θ) v)
+            - (pr (S := S) (A := A) (s, i)) v)
+        + ((∑ x, P x * θ (s, x)) - (pr (S := S) (A := A) (s, i)) θ)
+          * (dp (S := S) (A := A) s i θ) v
+      = ∑ j : A, (((if i = j then (1:ℝ) else 0) * P j - P i * P j) * (Fbar - θ (s, i))
+          + P i * P j + P i * (P j * (θ (s, j) - Fbar))
+          - P i * (if i = j then (1:ℝ) else 0)) * w j := by
+    have hdp : (dp (S := S) (A := A) s i θ) v
+        = ∑ j : A, (P i * ((if i = j then (1:ℝ) else 0) - P j)) * w j := by
+      simp only [dp, softmaxScore, _root_.sum_apply, smul_apply, smul_eq_mul]
+      rfl
+    have hdg : (dg (S := S) (A := A) s (fun a => θ (s, a)) θ) v
+        = ∑ j : A, (P j * (θ (s, j) - Fbar)) * w j := by
+      simp only [dg, _root_.sum_apply, smul_apply, smul_eq_mul]
+      rfl
+    have hproj : ((∑ b : A, (P b) • (pr (S := S) (A := A) (s, b))) v) = ∑ j : A, P j * w j := by
+      simp only [_root_.sum_apply, smul_apply, smul_eq_mul]
+      rfl
+    have hwi : w i = ∑ j : A, ((if i = j then (1:ℝ) else 0)) * w j := by
+      rw [Finset.sum_congr rfl (fun j _ => by
+        by_cases h : i = j <;> simp [h] :
+        ∀ j ∈ (univ : Finset A), ((if i = j then (1:ℝ) else 0)) * w j
+          = if i = j then w j else 0)]
+      simp
+    have hprθ : (pr (S := S) (A := A) (s, i)) θ = θ (s, i) := rfl
+    have hFb : (∑ x, P x * θ (s, x)) = Fbar := hFbar.symm
+    rw [hdp, hdg, hproj, hprθ, hFb]
+    rw [show (pr (S := S) (A := A) (s, i)) v = ∑ j : A, ((if i = j then (1:ℝ) else 0)) * w j
+      from hwi]
+    -- everything is now a single sum over `j`; combine with `Finset.sum` lemmas
+    rw [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib, Finset.mul_sum,
+      Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    by_cases h : i = j
+    · subst h; simp only [if_pos rfl]; ring
+    · simp only [if_neg h]; ring
+  simp only [add_apply, sub_apply, smul_apply, smul_eq_mul, ContinuousLinearMap.coe_sub',
+    Pi.sub_apply]
+  rw [hRHS]
+  simp only [dEntCoef, entHess, _root_.sum_apply, smul_apply, smul_eq_mul]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  have hFi : entFac (S := S) (A := A) s θ i = Fbar - θ (s, i) := entFac_eq (S := S) (A := A) s θ i
+  have hFj : entFac (S := S) (A := A) s θ j = Fbar - θ (s, j) := entFac_eq (S := S) (A := A) s θ j
+  rw [hFi, hFj]
+  rw [hPdef, hwdef]
+  by_cases h : i = j
+  · subst h
+    simp only [if_pos rfl]
+    ring
+  · simp only [if_neg h]
+    ring
 end Ent2
 
 end Proofs
