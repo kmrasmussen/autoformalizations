@@ -1,0 +1,93 @@
+
+/-! ### The Lipschitz constant of the entropy gradient map
+
+**VERBATIM, Mei et al., Eq. (469)** (his bound on the Hessian quadratic form):
+
+> $y^{\top}T(s,\theta_{\alpha})y\le 3\cdot(1+\log A)\cdot\|y\|_{2}^{2}.$
+
+**Departure.** Mei bounds the quadratic form `y^⊤Ty` and would need `T`'s
+symmetry plus spectral theory to convert that into an operator-norm bound. The
+route here bounds `‖T v‖₂` directly, which needs no spectral theory: the row
+identity
+
+  `(T v)_i = (c_i − p_i)·v_i − (c_i − p_i)·Y_v − p_i·Z_v`,
+  `Y_v := ∑_j p_j v_j`,  `Z_v := ∑_j c_j v_j`
+
+follows from `entHess` by `∑_j`-ing, and the three pieces are bounded in `ℓ²`
+by `(K+1)‖v‖₂`, `(‖c‖₂+‖p‖₂)|Y_v| ≤ (2 log A + 1)‖v‖₂` and `‖p‖₂|Z_v| ≤
+2 log A‖v‖₂`, where `K = 1/e + log A` (`abs_entCoef_le`) and
+`‖c‖₁ ≤ 2 log A` (`sum_abs_entCoef_le`). The resulting constant
+`2 + 1/e + 5 log A` (`entL`) is weaker than Mei's `3(1+log A)`; the difference
+is carried honestly through the rest of the file. -/
+
+/-- `K := 1/e + log A`, the `ℓ^∞` bound on `entCoef` (`abs_entCoef_le`). -/
+noncomputable def entK (A : Type*) [Fintype A] : ℝ :=
+  (Real.exp 1)⁻¹ + Real.log (Fintype.card A)
+
+theorem entK_nonneg : (0:ℝ) ≤ entK (A := A) := by
+  have h := log_card_nonneg (A := A)
+  unfold entK
+  positivity
+
+/-- The Lipschitz constant proved here, `2 + 1/e + 5 log A`. -/
+noncomputable def entL (A : Type*) [Fintype A] : ℝ :=
+  2 + (Real.exp 1)⁻¹ + 5 * Real.log (Fintype.card A)
+
+theorem entL_nonneg : (0:ℝ) ≤ entL (A := A) := by
+  have h := log_card_nonneg (A := A)
+  unfold entL
+  positivity
+
+/-- **The row identity for the Hessian**: `∑_j T_ij w_j` in the `Y`/`Z` form. -/
+theorem sum_entHess_mul (s : S) (θ : E S A) (i : A) (w : A → ℝ) :
+    ∑ j, entHess (S := S) (A := A) s θ i j * w j
+      = (entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ) * w i
+        - (entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ)
+          * (∑ j, p (S := S) (A := A) s j θ * w j)
+        - p (S := S) (A := A) s i θ
+          * (∑ j, entCoef (S := S) (A := A) s θ j * w j) := by
+  have hexp : ∀ j : A, entHess (S := S) (A := A) s θ i j * w j
+      = (if i = j then (1:ℝ) else 0)
+          * ((entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ) * w j)
+        - p (S := S) (A := A) s i θ
+          * ((entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ)
+            * (p (S := S) (A := A) s j θ * w j))
+            / p (S := S) (A := A) s i θ * p (S := S) (A := A) s i θ
+        - p (S := S) (A := A) s i θ * (entCoef (S := S) (A := A) s θ j * w j) := by
+    intro j
+    have hci : entCoef (S := S) (A := A) s θ i
+        = p (S := S) (A := A) s i θ * entFac (S := S) (A := A) s θ i := rfl
+    have hcj : entCoef (S := S) (A := A) s θ j
+        = p (S := S) (A := A) s j θ * entFac (S := S) (A := A) s θ j := rfl
+    have hpi : p (S := S) (A := A) s i θ ≠ 0 := ne_of_gt (softmax_pos _ i)
+    rw [entHess, hci, hcj]
+    by_cases h : i = j
+    · subst h; simp only [if_pos rfl]; field_simp; ring
+    · simp only [if_neg h]; field_simp; ring
+  rw [Finset.sum_congr rfl (fun j _ => hexp j)]
+  rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib]
+  have h1 : ∑ j, (if i = j then (1:ℝ) else 0)
+        * ((entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ) * w j)
+      = (entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ) * w i := by
+    rw [Finset.sum_congr rfl (fun j _ => by
+      by_cases h : i = j <;> simp [h] :
+      ∀ j ∈ (univ : Finset A), (if i = j then (1:ℝ) else 0)
+          * ((entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ) * w j)
+        = if i = j then (entCoef (S := S) (A := A) s θ i
+            - p (S := S) (A := A) s i θ) * w j else 0)]
+    simp
+  have h2 : ∑ j, p (S := S) (A := A) s i θ
+        * ((entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ)
+          * (p (S := S) (A := A) s j θ * w j))
+          / p (S := S) (A := A) s i θ * p (S := S) (A := A) s i θ
+      = (entCoef (S := S) (A := A) s θ i - p (S := S) (A := A) s i θ)
+        * (∑ j, p (S := S) (A := A) s j θ * w j) := by
+    have hpi : p (S := S) (A := A) s i θ ≠ 0 := ne_of_gt (softmax_pos _ i)
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    field_simp
+    ring
+  have h3 : ∑ j, p (S := S) (A := A) s i θ * (entCoef (S := S) (A := A) s θ j * w j)
+      = p (S := S) (A := A) s i θ * (∑ j, entCoef (S := S) (A := A) s θ j * w j) := by
+    rw [Finset.mul_sum]
+  rw [h1, h2, h3]
