@@ -807,6 +807,146 @@ theorem l2_entHess_mul_le (s : S) (θ : E S A) (w : A → ℝ) :
   have := hu2
   rw [hKdef] at this
   linarith [hv2, hz2, this]
+
+/-! ### From the Hessian bound to the Lipschitz gradient map -/
+
+/-- The `ε`-contraction of the entropy coefficient vector. -/
+noncomputable def entPair (s : S) (ε : A → ℝ) (θ : E S A) : ℝ :=
+  ∑ b, ε b * entCoef (S := S) (A := A) s θ b
+
+theorem hasFDeriv_entPair (s : S) (ε : A → ℝ) (θ : E S A) :
+    HasFDerivAt (entPair (S := S) (A := A) s ε)
+      (∑ b : A, (ε b) • dEntCoef (S := S) (A := A) s θ b) θ := by
+  have key : (entPair (S := S) (A := A) s ε)
+      = ∑ b : A, (fun t : E S A => ε b * entCoef (S := S) (A := A) s t b) := by
+    funext t; simp [entPair, Finset.sum_apply]
+  rw [key]
+  exact HasFDerivAt.sum
+    (fun b _ => (hasFDeriv_entCoef (S := S) (A := A) s θ b).const_mul (ε b))
+
+/-- `‖∑_b ε_b • dEntCoef b‖ ≤ entL · ‖ε‖₂`: the transpose of `l2_entHess_mul_le`.
+
+Applied to `v`, the functional is `∑_b ε_b (T v)_b`, which Cauchy–Schwarz
+bounds by `‖ε‖₂ · ‖T v‖₂ ≤ ‖ε‖₂ · entL · ‖v‖₂ ≤ ‖ε‖₂ · entL · ‖v‖`. -/
+theorem norm_sum_smul_dEntCoef_le (s : S) (ε : A → ℝ) (θ : E S A) :
+    ‖∑ b : A, (ε b) • dEntCoef (S := S) (A := A) s θ b‖
+      ≤ entL (A := A) * Real.sqrt (∑ b, (ε b) ^ 2) := by
+  have hE : (0:ℝ) ≤ Real.sqrt (∑ b, (ε b) ^ 2) := Real.sqrt_nonneg _
+  have hLn := entL_nonneg (A := A)
+  refine ContinuousLinearMap.opNorm_le_bound _ (by positivity) (fun v => ?_)
+  set w : A → ℝ := fun j => v (s, j) with hw
+  have happ : (∑ b : A, (ε b) • dEntCoef (S := S) (A := A) s θ b) v
+      = ∑ b, ε b * (∑ j, entHess (S := S) (A := A) s θ b j * w j) := by
+    simp only [_root_.sum_apply, smul_apply, smul_eq_mul, dEntCoef]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    congr 1
+  rw [happ, Real.norm_eq_abs]
+  -- Cauchy–Schwarz against the row vector
+  set r : A → ℝ := fun b => ∑ j, entHess (S := S) (A := A) s θ b j * w j with hr
+  have hCS : |∑ b, ε b * r b|
+      ≤ Real.sqrt (∑ b, (ε b) ^ 2) * Real.sqrt (∑ b, (r b) ^ 2) := by
+    have h1 : ∑ b, ε b * r b
+        ≤ Real.sqrt (∑ b, (ε b) ^ 2) * Real.sqrt (∑ b, (r b) ^ 2) :=
+      Real.sum_mul_le_sqrt_mul_sqrt _ _ _
+    have h2 : ∑ b, (-(ε b)) * r b
+        ≤ Real.sqrt (∑ b, (-(ε b)) ^ 2) * Real.sqrt (∑ b, (r b) ^ 2) :=
+      Real.sum_mul_le_sqrt_mul_sqrt _ _ _
+    have h3 : ∑ b, (-(ε b)) * r b = -(∑ b, ε b * r b) := by
+      rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun b _ => by ring
+    have h4 : ∑ b, (-(ε b)) ^ 2 = ∑ b, (ε b) ^ 2 := Finset.sum_congr rfl fun b _ => by ring
+    rw [h3, h4] at h2
+    exact abs_le.2 ⟨by linarith, h1⟩
+  have hrb : Real.sqrt (∑ b, (r b) ^ 2) ≤ entL (A := A) * Real.sqrt (∑ j, (w j) ^ 2) :=
+    l2_entHess_mul_le (S := S) (A := A) s θ w
+  have hwv : Real.sqrt (∑ j, (w j) ^ 2) ≤ ‖v‖ := by
+    rw [show ‖v‖ = Real.sqrt (∑ i : S × A, ‖v i‖ ^ 2) from EuclideanSpace.norm_eq v]
+    refine Real.sqrt_le_sqrt ?_
+    rw [Fintype.sum_prod_type]
+    refine (Finset.single_le_sum (f := fun x : S => ∑ b : A, ‖v (x, b)‖ ^ 2)
+      (fun x _ => Finset.sum_nonneg fun b _ => by positivity) (mem_univ s)).trans_eq' ?_
+    exact Finset.sum_congr rfl fun b _ => by rw [Real.norm_eq_abs, sq_abs]
+  have hrn : (0:ℝ) ≤ Real.sqrt (∑ b, (r b) ^ 2) := Real.sqrt_nonneg _
+  have hwn : (0:ℝ) ≤ Real.sqrt (∑ j, (w j) ^ 2) := Real.sqrt_nonneg _
+  calc |∑ b, ε b * r b|
+      ≤ Real.sqrt (∑ b, (ε b) ^ 2) * Real.sqrt (∑ b, (r b) ^ 2) := hCS
+    _ ≤ Real.sqrt (∑ b, (ε b) ^ 2) * (entL (A := A) * Real.sqrt (∑ j, (w j) ^ 2)) :=
+        mul_le_mul_of_nonneg_left hrb hE
+    _ ≤ Real.sqrt (∑ b, (ε b) ^ 2) * (entL (A := A) * ‖v‖) := by
+        refine mul_le_mul_of_nonneg_left ?_ hE
+        exact mul_le_mul_of_nonneg_left hwv hLn
+    _ = entL (A := A) * Real.sqrt (∑ b, (ε b) ^ 2) * ‖v‖ := by ring
+
+/-- **The entropy coefficient vector is `entL`-Lipschitz in `ℓ²`.**
+
+Duality, as in `l2_p_sub_le`: test the difference against its own normalized
+copy, on which `entPair` is a scalar function whose derivative is bounded by
+`norm_sum_smul_dEntCoef_le`. -/
+theorem l2_entCoef_sub_le (s : S) (θ₁ θ₂ : E S A) :
+    Real.sqrt (∑ b, (entCoef (S := S) (A := A) s θ₁ b
+        - entCoef (S := S) (A := A) s θ₂ b) ^ 2)
+      ≤ entL (A := A) * ‖θ₁ - θ₂‖ := by
+  classical
+  set d : A → ℝ := fun b => entCoef (S := S) (A := A) s θ₁ b
+    - entCoef (S := S) (A := A) s θ₂ b with hd
+  set N : ℝ := Real.sqrt (∑ b, (d b) ^ 2) with hN
+  have hNn : 0 ≤ N := Real.sqrt_nonneg _
+  have hLn := entL_nonneg (A := A)
+  rcases eq_or_lt_of_le hNn with hz | hpos
+  · rw [← hz]; positivity
+  have hNne : N ≠ 0 := ne_of_gt hpos
+  set ε : A → ℝ := fun b => d b / N with hε
+  have hεsq : ∑ b, (ε b) ^ 2 = 1 := by
+    have hNsq : N ^ 2 = ∑ b, (d b) ^ 2 :=
+      Real.sq_sqrt (Finset.sum_nonneg fun b _ => sq_nonneg _)
+    have hsplit : ∑ b, (ε b) ^ 2 = (∑ b, (d b) ^ 2) / N ^ 2 := by
+      rw [Finset.sum_div]
+      exact Finset.sum_congr rfl fun b _ => by rw [hε]; field_simp
+    rw [hsplit, hNsq]
+    exact div_self (by rw [← hNsq]; exact pow_ne_zero 2 hNne)
+  have hNeq : ∑ b, ε b * d b = N := by
+    have hsplit : ∑ b, ε b * d b = (∑ b, (d b) ^ 2) / N := by
+      rw [Finset.sum_div]
+      exact Finset.sum_congr rfl fun b _ => by rw [hε]; ring
+    rw [hsplit, ← Real.sq_sqrt (Finset.sum_nonneg fun b _ => sq_nonneg (d b)), ← hN]
+    field_simp
+  -- `entPair s ε` is `entL`-Lipschitz
+  have hlip : |entPair (S := S) (A := A) s ε θ₁ - entPair (S := S) (A := A) s ε θ₂|
+      ≤ entL (A := A) * ‖θ₁ - θ₂‖ := by
+    have hmvt := Convex.norm_image_sub_le_of_norm_fderiv_le
+      (f := entPair (S := S) (A := A) s ε) (s := (Set.univ : Set (E S A)))
+      (C := entL (A := A))
+      (fun x _ => (hasFDeriv_entPair (S := S) (A := A) s ε x).differentiableAt)
+      (fun x _ => by
+        rw [(hasFDeriv_entPair (S := S) (A := A) s ε x).fderiv]
+        have h := norm_sum_smul_dEntCoef_le (S := S) (A := A) s ε x
+        rwa [hεsq, Real.sqrt_one, mul_one] at h)
+      convex_univ (Set.mem_univ θ₂) (Set.mem_univ θ₁)
+    simpa [Real.norm_eq_abs] using hmvt
+  have hpairdiff : entPair (S := S) (A := A) s ε θ₁ - entPair (S := S) (A := A) s ε θ₂
+      = ∑ b, ε b * d b := by
+    rw [entPair, entPair, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun b _ => by rw [hd]; ring
+  rw [hpairdiff, hNeq] at hlip
+  calc N ≤ |N| := le_abs_self _
+    _ ≤ entL (A := A) * ‖θ₁ - θ₂‖ := hlip
+
+/-- **The entropy gradient map is `entL`-Lipschitz** — the entropy analogue of
+`Proofs.dg_lipschitz4`, and the input the finite-horizon ladder needs.
+
+`Mei's own constant for this step is `3(1 + log A)` (Eq. 469); `entL` here is
+`2 + 1/e + 5 log A`, which is larger. Everything downstream carries `entL`. -/
+theorem dhEnt_lipschitz (s : S) (θ₁ θ₂ : E S A) :
+    ‖dhEnt (S := S) (A := A) s θ₁ - dhEnt (S := S) (A := A) s θ₂‖
+      ≤ entL (A := A) * ‖θ₁ - θ₂‖ := by
+  have hsub : dhEnt (S := S) (A := A) s θ₁ - dhEnt (S := S) (A := A) s θ₂
+      = ∑ b : A, (entCoef (S := S) (A := A) s θ₁ b
+          - entCoef (S := S) (A := A) s θ₂ b) • (pr (S := S) (A := A) (s, b)) := by
+    rw [dhEnt, dhEnt, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun b _ => (sub_smul _ _ _).symm
+  rw [hsub]
+  refine (norm_comb_le_l2 s (fun b => entCoef (S := S) (A := A) s θ₁ b
+    - entCoef (S := S) (A := A) s θ₂ b)).trans ?_
+  exact l2_entCoef_sub_le (S := S) (A := A) s θ₁ θ₂
 end Ent2
 
 end Proofs
