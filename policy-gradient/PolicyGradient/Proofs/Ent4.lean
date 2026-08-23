@@ -3,6 +3,9 @@ Copyright (c) 2026. Released under Apache 2.0 license.
 -/
 import PolicyGradient.Proofs.Ent3
 import Mathlib.Topology.MetricSpace.Contracting
+import Mathlib.Probability.Moments.SubGaussian
+import Mathlib.Probability.ProbabilityMassFunction.Integrals
+import Mathlib.Probability.ProbabilityMassFunction.Constructions
 
 /-!
 # Ent4 — the soft-optimal policy `π*_τ`, and Mei's Lemma 15
@@ -510,7 +513,204 @@ theorem klToSoftOpt_nonneg (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
   rw [Finset.sum_sub_distrib, P.sum_eq_one, (π s).sum_eq_one, sub_self] at hsum
   exact hsum
 
+
 end SoftOptimal
+
+/-! ## 4. Mei's Lemma 27 — the KL–logit inequality
+
+**Verbatim, Mei et al., Lemma 27 (KL-Logit inequality)**:
+
+> Let `π_θ = softmax(θ)` and `π_{θ'} = softmax(θ')`. Then for any constant
+> `c ∈ ℝ`,
+> ```
+> D_KL(π_θ ‖ π_{θ'}) ≤ (1/2) · ‖θ' − θ − c·1‖_∞² .
+> ```
+> In particular, let `c = (θ' − θ)ᵀ1/K`, we have
+> `D_KL(π_θ ‖ π_{θ'}) ≤ (1/2)·‖θ' − θ − ((θ'−θ)ᵀ1/K)·1‖_∞²`.
+
+**This is the step Mei's Lemma 15 uses in place of Pinsker** — Eq. (524) of his
+proof cites Lemma 27, not Pinsker. (Mathlib has no Pinsker inequality for finite
+distributions, so that would have had to be built too; this route avoids it.)
+
+Mei proves Lemma 27 from the `ℓ¹`-strong convexity of the negative entropy over
+the simplex. The route taken here is different and shorter: with `δ = θ' − θ`,
+
+  `D_KL(softmax θ ‖ softmax θ') = log E_{π_θ}[e^δ] − E_{π_θ}[δ]`,
+
+the **cumulant generating function at `t = 1` minus the mean**, and
+**Hoeffding's lemma** bounds exactly that by `(range δ)²/8`. Since the identity
+above is invariant under shifting `δ` by a constant, the range is at most
+`2‖δ − c·1‖_∞` for every `c`, giving the stated `(1/2)‖·‖_∞²`.
+
+Mathlib's Hoeffding lemma is measure-theoretic
+(`ProbabilityTheory.hasSubgaussianMGF_of_mem_Icc`), so `finite_hoeffding` below
+first bridges a `Dist A` to `PMF.toMeasure` and `∫` to `∑`. -/
+
+section Hoeffding
+
+open MeasureTheory ProbabilityTheory
+
+variable {A : Type*} [Fintype A] [Nonempty A] [DecidableEq A]
+variable [MeasurableSpace A] [MeasurableSingletonClass A]
+
+/-- A `Dist A` as a `PMF`, so Mathlib's probability machinery applies. -/
+noncomputable def distToPMF (p : Dist A) : PMF A :=
+  PMF.ofFintype (fun a => ENNReal.ofReal (p a)) (by
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun a _ => p.nonneg a), p.sum_eq_one]; simp)
+
+/-- Integration against `p.toPMF` is summation against `p`. -/
+theorem integral_toPMF (p : Dist A) (f : A → ℝ) :
+    ∫ a, f a ∂((distToPMF p).toMeasure) = ∑ a, p a * f a := by
+  rw [PMF.integral_eq_sum]
+  exact Finset.sum_congr rfl fun a _ => by
+    rw [distToPMF, PMF.ofFintype_apply, ENNReal.toReal_ofReal (p.nonneg a), smul_eq_mul]
+
+/-- **Hoeffding's lemma, for a finite distribution.**
+
+If `δ` takes values in `[a, b]` then the cumulant generating function at `t = 1`
+exceeds the mean by at most `(b − a)²/8`:
+
+  `log ∑ₓ p(x)·e^{δ(x)} − ∑ₓ p(x)·δ(x) ≤ (b − a)²/8`.
+
+Bridged to Mathlib's `hasSubgaussianMGF_of_mem_Icc` through `Dist.toPMF`. -/
+theorem finite_hoeffding (p : Dist A) (δ : A → ℝ) (a b : ℝ)
+    (hab : ∀ x, δ x ∈ Set.Icc a b) :
+    Real.log (∑ x, p x * Real.exp (δ x)) - (∑ x, p x * δ x) ≤ (b - a) ^ 2 / 8 := by
+  set μ : Measure A := (distToPMF p).toMeasure with hμ
+  have hprob : IsProbabilityMeasure μ := by rw [hμ]; infer_instance
+  have hmeas : AEMeasurable δ μ := (measurable_of_countable δ).aemeasurable
+  have hb : ∀ᵐ x ∂μ, δ x ∈ Set.Icc a b := Filter.Eventually.of_forall hab
+  have hsg := ProbabilityTheory.hasSubgaussianMGF_of_mem_Icc (μ := μ) hmeas hb
+  have h1 := hsg.mgf_le 1
+  rw [mgf] at h1
+  simp only [one_mul] at h1
+  set m : ℝ := μ[δ] with hmdef
+  have hEd : m = ∑ x, p x * δ x := integral_toPMF p δ
+  have hint : ∫ x, Real.exp (δ x - m) ∂μ = (∑ x, p x * Real.exp (δ x)) * Real.exp (-m) := by
+    have hfe : (fun x => Real.exp (δ x - m)) = (fun x => Real.exp (δ x) * Real.exp (-m)) :=
+      funext fun x => by rw [← Real.exp_add]; ring_nf
+    rw [hfe, integral_toPMF p (fun x => Real.exp (δ x) * Real.exp (-m))]
+    have hre : ∑ x, p x * (Real.exp (δ x) * Real.exp (-m))
+        = ∑ x, (p x * Real.exp (δ x)) * Real.exp (-m) :=
+      Finset.sum_congr rfl fun x _ => by ring
+    rw [hre, ← Finset.sum_mul]
+  rw [hint] at h1
+  have hc : ((((‖b - a‖₊ / 2) ^ 2 : NNReal)) : ℝ) * 1 ^ 2 / 2 = (b - a) ^ 2 / 8 := by
+    have hba : (0:ℝ) ≤ b - a := by
+      obtain ⟨h1', h2'⟩ := hab (Classical.arbitrary A); linarith
+    push_cast
+    rw [Real.norm_eq_abs, abs_of_nonneg hba]
+    ring
+  rw [hc] at h1
+  set Z : ℝ := ∑ x, p x * Real.exp (δ x) with hZ
+  have hZpos : 0 < Z := by
+    refine Finset.sum_pos' (fun x _ => mul_nonneg (p.nonneg x) (Real.exp_pos _).le) ?_
+    obtain ⟨x, hx⟩ : ∃ x, 0 < p x := by
+      by_contra hcon
+      push_neg at hcon
+      have hz : ∑ x, p x = 0 :=
+        Finset.sum_eq_zero fun x _ => le_antisymm (hcon x) (p.nonneg x)
+      rw [p.sum_eq_one] at hz; norm_num at hz
+    exact ⟨x, Finset.mem_univ x, mul_pos hx (Real.exp_pos _)⟩
+  have hlog : Real.log (Z * Real.exp (-m)) ≤ (b - a) ^ 2 / 8 := by
+    calc Real.log (Z * Real.exp (-m))
+        ≤ Real.log (Real.exp ((b - a) ^ 2 / 8)) := Real.log_le_log (by positivity) h1
+      _ = (b - a) ^ 2 / 8 := Real.log_exp _
+  rw [Real.log_mul (ne_of_gt hZpos) (ne_of_gt (Real.exp_pos _)), Real.log_exp] at hlog
+  rw [← hEd]
+  linarith
+
+/-- The KL divergence between two softmaxes, written without a `log`-of-a-ratio. -/
+noncomputable def klSoftmax (w w' : A → ℝ) : ℝ :=
+  ∑ a, (softmax w) a * (Real.log ((softmax w) a) - Real.log ((softmax w') a))
+
+/-- **`D_KL(softmax w ‖ softmax w') = log E_{softmax w}[e^δ] − E_{softmax w}[δ]`**,
+with `δ = w' − w`: the cumulant generating function at `t = 1` minus the mean.
+
+This is the identity that makes Hoeffding's lemma applicable. -/
+theorem klSoftmax_eq_cgf (w w' : A → ℝ) :
+    klSoftmax w w'
+      = Real.log (∑ a, (softmax w) a * Real.exp (w' a - w a))
+        - ∑ a, (softmax w) a * (w' a - w a) := by
+  set p : Dist A := softmax w with hp
+  set Zw : ℝ := ∑ a, Real.exp (w a) with hZw
+  set Zw' : ℝ := ∑ a, Real.exp (w' a) with hZw'
+  have hZwpos : 0 < Zw := softmax_denom_pos w
+  have hZw'pos : 0 < Zw' := softmax_denom_pos w'
+  have hlogp : ∀ a, Real.log (p a) = w a - Real.log Zw := fun a => by
+    rw [hp, softmax_apply, Real.log_div (ne_of_gt (Real.exp_pos _)) (ne_of_gt hZwpos),
+      Real.log_exp]
+  have hlogq : ∀ a, Real.log ((softmax w') a) = w' a - Real.log Zw' := fun a => by
+    rw [softmax_apply, Real.log_div (ne_of_gt (Real.exp_pos _)) (ne_of_gt hZw'pos),
+      Real.log_exp]
+  -- The left side.
+  have hlhs : klSoftmax w w'
+      = -(∑ a, p a * (w' a - w a)) + (Real.log Zw' - Real.log Zw) := by
+    unfold klSoftmax
+    rw [← hp]
+    have hterm : ∀ a ∈ (univ : Finset A), p a * (Real.log (p a) - Real.log ((softmax w') a))
+        = -(p a * (w' a - w a)) + p a * (Real.log Zw' - Real.log Zw) := by
+      intro a _
+      rw [hlogp a, hlogq a]; ring
+    rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, ← Finset.sum_mul,
+      p.sum_eq_one, one_mul, ← Finset.sum_neg_distrib]
+  -- The `log ∑ p e^δ` term is `log Zw' − log Zw`.
+  have hZratio : ∑ a, p a * Real.exp (w' a - w a) = Zw' / Zw := by
+    have hterm : ∀ a ∈ (univ : Finset A), p a * Real.exp (w' a - w a)
+        = Real.exp (w' a) / Zw := by
+      intro a _
+      rw [hp, softmax_apply, Real.exp_sub]
+      field_simp
+      exact hZw
+    rw [Finset.sum_congr rfl hterm, ← Finset.sum_div]
+  rw [hlhs, hZratio, Real.log_div (ne_of_gt hZw'pos) (ne_of_gt hZwpos)]
+  ring
+
+/-- **Mei's Lemma 27 — the KL–logit inequality.**
+
+`D_KL(softmax w ‖ softmax w') ≤ (1/2)·‖w' − w − c·1‖_∞²`, for **every** shift
+`c`, exactly as quoted in the section docstring.
+
+Proof: `klSoftmax_eq_cgf` turns the left side into a cumulant generating
+function, which is shift-invariant in `δ`, so subtracting `c` is free; then
+`finite_hoeffding` on the range `[−B, B]` with `B = ‖δ − c·1‖_∞` gives
+`(2B)²/8 = B²/2`. -/
+theorem klSoftmax_le (w w' : A → ℝ) (c B : ℝ)
+    (hB : ∀ a, |w' a - w a - c| ≤ B) :
+    klSoftmax w w' ≤ B ^ 2 / 2 := by
+  set p : Dist A := softmax w with hp
+  set δ : A → ℝ := fun a => w' a - w a - c with hδ
+  -- Shift-invariance: replacing `w' − w` by `δ` changes neither term.
+  have hexp : ∑ a, p a * Real.exp (w' a - w a)
+      = Real.exp c * ∑ a, p a * Real.exp (δ a) := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    rw [hδ]
+    simp only []
+    rw [show w' a - w a = c + (w' a - w a - c) from by ring, Real.exp_add]
+    ring
+  have hmean : ∑ a, p a * (w' a - w a) = c + ∑ a, p a * δ a := by
+    have hterm : ∀ a ∈ (univ : Finset A), p a * (w' a - w a) = p a * c + p a * δ a := by
+      intro a _; rw [hδ]; simp only []; ring
+    rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, ← Finset.sum_mul,
+      p.sum_eq_one, one_mul]
+  have hZpos : (0:ℝ) < ∑ a, p a * Real.exp (δ a) := by
+    refine Finset.sum_pos' (fun x _ => mul_nonneg (p.nonneg x) (Real.exp_pos _).le) ?_
+    obtain ⟨x⟩ := ‹Nonempty A›
+    exact ⟨x, Finset.mem_univ x, mul_pos (softmax_pos w x) (Real.exp_pos _)⟩
+  have hcgf := klSoftmax_eq_cgf w w'
+  rw [hexp, hmean, Real.log_mul (ne_of_gt (Real.exp_pos _)) (ne_of_gt hZpos),
+    Real.log_exp] at hcgf
+  -- Hoeffding on `δ ∈ [−B, B]`.
+  have hicc : ∀ x, δ x ∈ Set.Icc (-B) B := fun x => by
+    have := abs_le.mp (hB x)
+    exact ⟨this.1, this.2⟩
+  have hh := finite_hoeffding p δ (-B) B hicc
+  have hBsq : (B - -B) ^ 2 / 8 = B ^ 2 / 2 := by ring
+  rw [hBsq] at hh
+  linarith
+
+end Hoeffding
 
 end Proofs
 end PolicyGradient
