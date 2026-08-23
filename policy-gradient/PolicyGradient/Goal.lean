@@ -1687,7 +1687,27 @@ as a soft-greedy fixed point. `Proofs.softBackup_softmax` and
 theorem mei_theorem6 (M : FiniteMDP S A)
     (F : VecPolicy S A (EuclideanSpace ℝ (S × A)))
     (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
-    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    -- ⚠ REPAIRED 2026-08-23. This binder was `|M.r s a| ≤ 1`, which is
+    -- STRICTLY WEAKER than Mei's Assumption 1 and made the statement FALSE.
+    --
+    -- VERBATIM, Mei et al. (arXiv:2005.06392) Assumption 1 (Bounded reward):
+    --   > `r(s, a) ∈ [0, 1], ∀(s, a).`
+    --
+    -- Mei's Eq. (552) uses `r ≥ 0` to conclude `Q̃ ≥ 0`, hence `Ṽ ≥ 0`. With
+    -- only `|r| ≤ 1` the best available is `Ṽ^{π_{θ₁}}(μ) ≥ −1/(1−γ)`, so the
+    -- `t = 1` gap reaches `(2 + τ log A)/(1−γ)` while the RHS at `t = 1` is
+    -- `‖1/μ‖_∞·(1 + τ log A)/(1−γ)²`. Those are compatible iff
+    -- `γ ≥ (1+x)/(2+x)` with `x = τ log A` — i.e. the old form FAILED for every
+    -- `γ < 1/2`. Witness sketched in `Proofs/Ent6.lean`: `|S| = 1`, `|A| = 2`,
+    -- `γ = 0`, `τ = 1`, `r = (1, −1)`, `θ₀ = (−N, 0)`.
+    --
+    -- Found by the agent proving Mei Lemma 16, which reported it rather than
+    -- quietly adding a `γ ≥ 1/2` side condition to work around it. The defect
+    -- was mine: I paraphrased the reward assumption instead of transcribing it,
+    -- which is the same root cause as most of this repo's other statement
+    -- defects.
+    (hr0 : ∀ s a, 0 ≤ M.r s a) (hr1 : ∀ s a, M.r s a ≤ 1)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
     (τ : ℝ) (hτ : 0 < τ)
     (μ : Dist S) (hμ : ∀ s, 0 < μ s) (ρ : Dist S)
     (θ : ℕ → EuclideanSpace ℝ (S × A))
