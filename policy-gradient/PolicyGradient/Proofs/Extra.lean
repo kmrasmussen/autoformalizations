@@ -52,6 +52,7 @@ import PolicyGradient.Proofs.TRPOCoupling
 import PolicyGradient.Proofs.Ent5
 import PolicyGradient.Proofs.G9Cycle
 import PolicyGradient.Proofs.Ent6
+import PolicyGradient.Proofs.Ent7
 
 /-!
 # Proofs/Extra.lean — additional proof modules
