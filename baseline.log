@@ -1,0 +1,21 @@
+✔ [3686/3765] Built PolicyGradient.Meta.Paper (930ms)
+✔ [3687/3765] Built PolicyGradient.Defs (1.4s)
+✔ [3688/3765] Built PolicyGradient.Meta.Formalized (856ms)
+⚠ [3689/3765] Built PolicyGradient.Rate (2.1s)
+warning: PolicyGradient/Rate.lean:55:4: Unused tactic linter: `push_cast at ih` does nothing
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+✔ [3690/3765] Built PolicyGradient.Value (1.3s)
+⚠ [3691/3765] Built PolicyGradient.Chain (1.4s)
+warning: PolicyGradient/Chain.lean:83:0: automatically included section variable(s) unused in theorem `PolicyGradient.step_nonneg`:
+  [DecidableEq S]
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit [DecidableEq S] in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+warning: PolicyGradient/Chain.lean:89:0: automatically included section variable(s) unused in theorem `PolicyGradient.step_sum_eq_one`:
+  [DecidableEq S]
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit [DecidableEq S] in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
