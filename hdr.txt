@@ -1,0 +1,99 @@
+/-
+Copyright (c) 2026. Released under Apache 2.0 license.
+-/
+import PolicyGradient.Proofs.Ent5
+import PolicyGradient.Proofs.Mei4C
+import PolicyGradient.Proofs.VecRate
+
+/-!
+# Ent6 — the soft (entropy-regularized) `c > 0` bound, and Mei Theorem 6
+
+`Ent5.soft_lojasiewicz` (Mei's Lemma 15) takes a hypothesis
+`(c : ℝ) (hc : ∀ s a, c ≤ (F.toPolicy θ s) a) (hc0 : 0 ≤ c)` — a **uniform**
+lower bound on every action's probability, at every state. This file supplies
+such a `c`, twice: once for the soft-optimal policy `π*_τ`, and once, uniformly
+in `t`, along the entropy-regularized ascent trajectory (Mei's Lemma 16). It
+then assembles Theorem 6 as far as the repo's constants allow.
+
+## Contents
+
+1. **`softmax_ge_of_range`** — a softmax over logits of range `≤ R` has every
+   coordinate `≥ e^{−R}/|A|`. Self-contained.
+2. **`softOptimalPolicy_ge`** — the explicit floor for `π*_τ`:
+   `π*_τ(a|s) ≥ exp(−2(1 + γB)/τ)/|A|`, `B = (1 + τ(|A|−1))/(1−γ)`.
+3. **`soft_c_positive`** — **Mei's Lemma 16**: `∃ c > 0, ∀ t s a, c ≤ π_{θ_t}(a|s)`
+   along ascent at *any* step size `η ≥ 0`.
+4. **`GJsoft_lipschitz`** — the entropy-regularized objective's gradient map is
+   `softBeta = (8 + τ(2 + 1/e + 17 log A))/(1−γ)³`-Lipschitz.
+5. **`vec_ascent_step_gain'` / `vec_geo_step` / `geo_decay_exp`** — the geometric
+   rate spine, which `VecRate` does not have (it has only the `O(1/T)` one).
+6. **`soft_geometric_rate_mu`** and **`mei_theorem6_of_step`** — Theorem 6.
+
+## Lemma 16: the proof here is NOT Mei's
+
+Mei's Eqs. (541)–(568) argue by contradiction through a *limit* policy: they
+write "Suppose `π_{θ_t}(a|s) → π_{θ_∞}(a|s)`" and analyse `A₀(s)`, `A₊(s)`.
+That convergence is **asserted, not proved** — the iterates live in an unbounded
+`ℝ^{S×A}` and nothing in the paper rules out non-convergence — so the argument
+is not formalizable as written.
+
+What is proved here instead is a **direct barrier argument** with an explicit
+`c`, no limit and no contradiction, resting on two structural facts:
+
+* the logits at a state have an **invariant sum** (Lemma 10 plus
+  `sum_advSoft_self`, i.e. Mei's Eqs. 558–560), so centring them
+  (`centLogit`) is legitimate and the centred coordinates move by exactly the
+  gradient increments;
+* a coordinate whose probability has fallen below `exp(−Kadv/τ)` has
+  **non-negative** gradient (Mei's Eqs. 548–551, used without a limit), and one
+  step's displacement is bounded **uniformly** because `π·|Ã| ≤ Kadv + τ/e`
+  (`neg_mul_log_le_inv_e` absorbs the `τ log π` blow-up).
+
+An induction then floors every centred logit, and the invariant sum converts
+that floor into a ceiling on the largest, hence into the probability floor
+`exp(|A|·L)/|A|`.
+
+## Theorem 6: what is closed, and what is NOT
+
+`soft_geometric_rate_mu` proves the substance — geometric convergence of
+`Ṽ*_τ(μ) − Ṽ^{π_{θ_t}}(μ)` with an explicit rate constant — from Lemma 15,
+Lemma 16, Lemma 14 + AKM E.4 and Lemma 18. `mei_theorem6_of_step` delivers the
+frozen conclusion verbatim. **Both carry side conditions that `Goal.mei_theorem6`
+does not**, and neither is removable from this repo's current inputs:
+
+**(A) The pinned step size is inadmissible for this repo's Lemma 14 constant.**
+The ascent lemma needs `η ≤ 1/β`. Mei pins
+`η = (1−γ)³/(8 + τ(4 + 8 log A)) = 1/β_paper`. Here
+`β_ours = (8 + τ(2 + 1/e + 17 log A))/(1−γ)³ > β_paper` as soon as
+`9 log A > 2 − 1/e ≈ 1.632`, i.e. for **every `|A| ≥ 2`**. So `η > 1/β_ours` and
+the ascent lemma does not fire. Even the weaker "any improvement" range
+`η < 2/β_ours` fails once `τ·log A > 8 + 5.63 τ`. This is the *inherited* `Ent2`
+slack (`entL`'s `5 log A` vs Mei Eq. (469) `3(1 + log A)`, plus the `12 log A`
+fixed-point slack in `DWH_lipschitz`) — reported, not adjusted, per the brief.
+`hηβ : η ≤ 1 / softBeta A τ M.γ` is exactly the missing side condition.
+
+**(B) `|r| ≤ 1` is weaker than Mei's `r ∈ [0,1]`, and the frozen prefactor does
+not cover the `t = 1` gap for small `γ`.** Mei's Eq. (552) uses `r(s,a₀) ≥ 0` to
+get `Q̃ ≥ 0` and hence `Ṽ ≥ 0`; the frozen statement only assumes `|r| ≤ 1`, so
+`Ṽ^{π_{θ_1}}(μ) ≥ −1/(1−γ)` is the best available and the `t = 1` gap is at most
+`(2 + τ log A)/(1−γ)`. The frozen right-hand side at `t = 1` is
+`‖1/μ‖_∞·(1 + τ log A)/(1−γ)²`, and `(2 + x)(1−γ) ≤ 1 + x` holds **iff**
+`γ ≥ (1 + x)/(2 + x)` — in particular for all `x ≥ 0` when `γ ≥ 1/2`, and for no
+`x` when `γ < 1/2`. Hence `hγhalf : 1/2 ≤ M.γ`.
+
+(B) is not merely a proof artefact: the frozen statement is **false** at small
+`γ`. Take `|S| = 1`, `|A| = 2`, `γ = 0`, `τ = 1`, `r = (1, −1)`, `μ = ρ` the
+Dirac (so `‖1/μ‖_∞ = 1`), and `θ_0 = (−N, 0)` for large `N`. Then
+`Ṽ*_τ = log(e + e^{−1}) ≈ 1.127`, the gradient at `θ_0` is `O(e^{−N})` so
+`π_{θ_1} ≈ (0,1)` and `Ṽ^{π_{θ_1}} ≈ −1`, giving a `t = 1` left-hand side
+`≈ 2.127` against a right-hand side `1 + log 2 ≈ 1.693`. A machine-checked
+refutation would need `VsoftDisc`/`VsoftStarDisc` evaluated on that MDP plus the
+gradient at `θ_0`; it is **not** carried out here — the claim is stated as an
+analysis, not as a theorem.
+
+**Consequence for `Goal.mei_theorem6`: it is NOT closed by this file.**
+`mei_theorem6_of_step` is argument-for-argument the frozen statement plus
+`hγhalf` and (`η`, `hη`, `hηβ`) in place of the pinned step size. Removing
+`hηβ` needs Lemma 14 tightened to Mei's `8 log A`; removing `hγhalf` needs the
+frozen statement to assume `0 ≤ r ≤ 1`, or a weaker prefactor.
+-/

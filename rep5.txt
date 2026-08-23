@@ -1,0 +1,25 @@
+  -- the raw contraction factor, clipped to `[0,1]`
+  set q0 : ℝ := 1 - η * K ^ 2 / 2 with hq0def
+  set q : ℝ := max q0 0 with hqdef
+  have hδnn : ∀ t, 0 ≤ fstar - f (θ t) := fun t => by linarith [hfle t]
+  have hcontr0 : ∀ t, fstar - f (θ (t + 1)) ≤ q0 * (fstar - f (θ t)) := by
+    intro t
+    rw [hstep' t]
+    exact vec_geo_step hβpos hη hηβ hKpos.le hgradf hsmooth (θ t) (hfle t) (hloja t)
+  have hcontr : ∀ t, fstar - f (θ (t + 1)) ≤ q * (fstar - f (θ t)) := by
+    intro t
+    refine le_trans (hcontr0 t) ?_
+    exact mul_le_mul_of_nonneg_right (le_max_left _ _) (hδnn t)
+  have hq0 : 0 ≤ q := le_max_right _ _
+  have hηK : 0 < η * K ^ 2 / 2 := by positivity
+  have hq1 : q ≤ 1 := by
+    rw [hqdef]
+    refine max_le ?_ zero_le_one
+    rw [hq0def]; linarith
+  have hqlt : q < 1 := by
+    rw [hqdef]
+    refine max_lt ?_ zero_lt_one
+    rw [hq0def]; linarith
+  refine ⟨1 - q, by linarith, ?_⟩
+  intro t ht
+  exact geo_decay_exp (fun n => fstar - f (θ n)) q hq0 hq1 hδnn hcontr t ht
