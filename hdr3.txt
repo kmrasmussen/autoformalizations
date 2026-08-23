@@ -1,0 +1,8 @@
+
+/-! ## 3. Fréchet differentiability of the soft value
+
+With `Gsoft` in hand the argument is `Proofs.hasFDerivAt_Vinf`'s, verbatim in
+shape: the exact error splits into a term that is `O(‖t−θ‖²)` (the occupancy
+moves Lipschitz-ly, and so does `Gsoft`) and a finite sum of little-o's (each
+`Gsoft` is differentiable). Only the two Lipschitz constants change — `Gsoft`
+carries the entropy rung, so `2B` becomes `2B_Q + 2τ log A`. -/
