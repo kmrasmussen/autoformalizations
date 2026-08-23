@@ -83,16 +83,23 @@ p_t, q_t bounded away from 0 and 1                                        (§7)
 ∑_t ( p_t α_t - q_t β_t )² < ∞                                            (§5)
 ```
 
-**Every side hypothesis is proved.**  The one missing statement is that the
-*signed* series `∑_t (p_t α_t - q_t β_t)` converges.
+**Every side hypothesis in that display is available** (§7 lists where each
+comes from).  The one missing statement is that the *signed* series
+`∑_t (p_t α_t - q_t β_t)` converges.
 
 ## Why this is not reachable from the facts above — with proof
 
 `sq_summable_not_convergent` exhibits a sequence with square-summable increments
-that does not converge.  Concretely `p_tα_t - q_tβ_t = 1/t` satisfies every
-displayed hypothesis and makes `g_t ~ log t` diverge.  So the list is
-**consistent with failure**, and no rearrangement of it can suffice: `ℓ² ⊄ ℓ¹`,
-and `Θ(1/t)` is exactly the size `Conv7` §5 establishes for the driving term.
+that does not converge: `ℓ² ⊄ ℓ¹`, and `Θ(1/t)` is exactly the size `Conv7` §5
+establishes for the driving term.
+
+The display above is therefore **consistent with failure**.  It does not by
+itself force `g` to converge, and the gap it leaves is not one that a sharper
+bound on any individual factor can close, since every factor is already pinned
+two-sidedly.  (Note the diverging witness `g_t ~ log t` is not itself a
+counterexample to the goal — §6(c) makes a diverging gap harmless.  The point is
+weaker and sufficient: square-summability alone does not decide convergence, so
+the bounded non-convergent case is not excluded by anything in the display.)
 
 This confirms, one level sharper than `Conv7`, that a *bound* cannot work — but
 it also shows that the missing ingredient is no longer any estimate on the
@@ -571,10 +578,12 @@ increment reduces to a genuine two-term competition
 statement; convergence of `g` needs the increments to be `ℓ¹`, or to admit an
 Abel decomposition.  `ℓ² ⊄ ℓ¹`: the increments `1/t` are square-summable and
 sum to `+∞`.  And `Θ(1/t)` is *exactly* the size `Conv7` §5 establishes for the
-driving term.  So `(♦)` is consistent with `g_t ~ log t`, i.e. with the ratio
-oscillating or drifting forever — it rules out nothing the previous routes had
-not already failed to rule out, and it rules out nothing the counterexample
-shape of `Conv5.argmax_not_eventually_stable` needs.
+driving term.  So `(♦)` does not decide convergence at that scale: it is
+consistent with increments summing to `±∞` and, more to the point here, with a
+**bounded** `g` whose increments are `Θ(1/t)` with slowly alternating signs, so
+that `g` oscillates forever without settling.  That is precisely the shape
+`Conv5.argmax_not_eventually_stable` exploits, and `(♦)` rules it out no better
+than the previous routes did.
 
 `sq_summable_not_convergent` records this as a theorem rather than a remark: a
 sequence with square-summable increments need not converge, so no argument from
@@ -699,7 +708,12 @@ versions.
 > `p_t, q_t` bounded away from `0` and `1`, `d^{(t)}_μ(s) ∈ [μ s, 1/(1-γ)]`,
 > `α_t, β_t → 0`, and `∑_t (p_tα_t - q_tβ_t)² < ∞`.  Show `g_t` converges.
 
-Every hypothesis in that list is now proved.  What is missing is a reason why
+Every hypothesis in that list is available: the first is the standing assumption
+of the regime, the mass bounds are `bounded_gap_mass_lower` (given that the
+tied mass tends to `1`, which is `Conv3.tendsto_mass_on_zero_set`), the
+occupancy bounds are `Conv7.dinfDist_mem_Icc`, `α_t, β_t → 0` follows from
+`Resid.tendsto_pi_adv_zero` divided by the now-bounded-below masses, and the
+square-summability is §5.  What is missing is a reason why
 the *signed* series `∑_t (p_tα_t - q_tβ_t)` converges, and the list above is
 consistent with it diverging: take `p_tα_t - q_tβ_t = 1/t`.  So the missing
 ingredient is not any further estimate of the individual factors — all of them
