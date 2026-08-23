@@ -23,6 +23,43 @@ def isOpenM (n : Name) : MetaM Bool := do
   let axs ← collectAxioms n
   return axs.any (fun a => a == ``sorryAx)
 
+/-- What a result ASSUMES: its hypotheses, each as `name : statement`.
+
+This is the "you need to know / you are being granted" list, and it is read off
+the type rather than written by hand — every theorem has one automatically.
+Instance and type binders are dropped: `[Fintype S]` is plumbing, `hγ₁ : γ < 1`
+is a real assumption a reader must hold in mind. -/
+def hypotheses (n : Name) : MetaM (Array (String × String)) := do
+  match (← getEnv).find? n with
+  | none => return #[]
+  | some ci =>
+    Meta.forallTelescopeReducing ci.type fun xs _ => do
+      let mut out : Array (String × String) := #[]
+      for x in xs do
+        let d ← x.fvarId!.getDecl
+        if d.binderInfo == .instImplicit then continue
+        let ty ← Meta.inferType x
+        -- keep only Props: a value binder like `(ε : ℝ)` is data, not an
+        -- assumption the reader must discharge.
+        if !(← Meta.isProp ty) then continue
+        out := out.push (toString d.userName, toString (← Meta.ppExpr ty))
+      return out
+
+/-- Constants from OUTSIDE this development that the proof relies on — i.e.
+Mathlib. These are the imported facts a reader is expected to take on trust,
+and naming them is the difference between "this was proved here" and "this was
+assembled from things proved elsewhere." -/
+def externalDeps (env : Environment) (n : Name) : Array Name :=
+  let used := match env.find? n with
+    | some (.thmInfo ti) => ti.value.getUsedConstants
+    | some (.defnInfo di) => di.value.getUsedConstants
+    | _ => #[]
+  used.filter fun c =>
+    !((`PolicyGradient).isPrefixOf c) && !c.isInternal
+      && ((`Mathlib).isPrefixOf c || (`Finset).isPrefixOf c || (`Real).isPrefixOf c
+          || (`Filter).isPrefixOf c || (`Summable).isPrefixOf c || (`tsum).isPrefixOf c
+          || (`HasSum).isPrefixOf c || (`Tendsto).isPrefixOf c)
+
 /-- The `PolicyGradient` constants a declaration's PROOF uses.
 
 Must match on `.thmInfo` rather than reading `ci.value?`: for theorems the proof
@@ -84,6 +121,13 @@ def run : MetaM String := do
       let opn ← isOpenM c.decl
       let mod := match env.getModuleFor? c.decl with
         | some m => toString m | none => ""
+      let hyps ← hypotheses c.decl
+      let hypsJson := "[" ++ String.intercalate ","
+        (hyps.toList.map (fun (nm, ty) =>
+          "{\"name\":" ++ esc nm ++ ",\"type\":" ++ esc ty ++ "}")) ++ "]"
+      let ext := externalDeps env c.decl
+      let extJson := "[" ++ String.intercalate ","
+        (ext.toList.map (fun d => esc (toString d))) ++ "]"
       let deps := proofDeps env c.decl
       let depsJson := "[" ++ String.intercalate ","
         (deps.toList.map (fun d => esc (toString d))) ++ "]"
@@ -101,6 +145,8 @@ def run : MetaM String := do
           | some (.defnInfo _) => "def"
           | some (.inductInfo _) => "structure"
           | _ => "other") ++
+        ",\"hyps\":" ++ hypsJson ++
+        ",\"ext\":" ++ extJson ++
         ",\"deps\":" ++ depsJson ++
         ",\"doc\":" ++ esc doc ++ "}"
     return "[" ++ String.intercalate ",\n" parts.toList ++ "]"
