@@ -2,6 +2,7 @@
 Copyright (c) 2026. Released under Apache 2.0 license.
 -/
 import PolicyGradient.Proofs.Ent3
+import Mathlib.Topology.MetricSpace.Contracting
 
 /-!
 # Ent4 — the soft-optimal policy `π*_τ`, and Mei's Lemma 15
@@ -90,6 +91,118 @@ theorem abs_lse_sub_le (τ : ℝ) (hτ : 0 < τ) (f g : A → ℝ) (c : ℝ)
   have h2 : lse τ g ≤ lse τ f + c :=
     lse_le_add τ hτ g f c (fun a => by have := (abs_le.mp (h a)).1; linarith)
   rw [abs_le]; constructor <;> linarith
+
+
+/-! ## 1. `π*_τ` — the soft-optimal policy
+
+**Verbatim, Mei et al., Eqs. (25)–(26)** (softmax optimal consistency):
+
+> `π_τ^*(a|s) = exp{(Q̃^{π_τ^*}(s,a) − Ṽ^{π_τ^*}(s))/τ}` and
+> `Ṽ^{π_τ^*}(s) = τ log ∑_a exp{Q̃^{π_τ^*}(s,a)/τ}`.
+
+Mei *asserts* this fixed point; nothing in this repo supplied it. The route
+taken here is the contraction one:
+
+* `softOptBackup M τ V s := τ·log ∑ₐ exp((r(s,a) + γ ∑_{s'} P(s'|s,a) V(s'))/τ)`
+  is the **soft Bellman optimality operator** on `S → ℝ`.
+* It is a `γ`-contraction in the sup metric — the `lse` nonexpansion above
+  composed with the `γ`-scaling of the expectation.
+* `ContractingWith.fixedPoint` on `S → ℝ` (a nonempty complete metric space with
+  the sup metric, since `S` is finite) then delivers `VsoftOpt`, and
+  `softOptimalPolicy` reads the policy off it. -/
+
+/-- The soft Bellman **optimality** operator on `S → ℝ`. -/
+noncomputable def softOptBackup (M : FiniteMDP S A) (τ : ℝ) (V : S → ℝ) (s : S) : ℝ :=
+  lse τ (fun a => M.r s a + M.γ * ∑ s', (M.P s a) s' * V s')
+
+/-- The one-step expectation moves by at most `dist V W` in each coordinate. -/
+theorem abs_expect_sub_le (M : FiniteMDP S A) (V W : S → ℝ) (s : S) (a : A) :
+    |(∑ s', (M.P s a) s' * V s') - ∑ s', (M.P s a) s' * W s'| ≤ dist V W := by
+  have hd : ∀ s', |V s' - W s'| ≤ dist V W := by
+    intro s'
+    have := dist_pi_le_iff' (f := V) (g := W) (r := dist V W) |>.mp le_rfl s'
+    rwa [Real.dist_eq] at this
+  calc |(∑ s', (M.P s a) s' * V s') - ∑ s', (M.P s a) s' * W s'|
+      = |∑ s', (M.P s a) s' * (V s' - W s')| := by
+        rw [← Finset.sum_sub_distrib]
+        exact congrArg _ (Finset.sum_congr rfl fun s' _ => by ring)
+    _ ≤ ∑ s', |(M.P s a) s' * (V s' - W s')| := Finset.abs_sum_le_sum_abs _ _
+    _ = ∑ s', (M.P s a) s' * |V s' - W s'| := by
+        exact Finset.sum_congr rfl fun s' _ => by
+          rw [abs_mul, abs_of_nonneg ((M.P s a).nonneg s')]
+    _ ≤ ∑ s', (M.P s a) s' * dist V W :=
+        Finset.sum_le_sum fun s' _ =>
+          mul_le_mul_of_nonneg_left (hd s') ((M.P s a).nonneg s')
+    _ = dist V W := by rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+
+/-- **`softOptBackup` is a `γ`-contraction in the sup metric.** -/
+theorem dist_softOptBackup_le (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (V W : S → ℝ) :
+    dist (softOptBackup M τ V) (softOptBackup M τ W) ≤ M.γ * dist V W := by
+  refine (dist_pi_le_iff (mul_nonneg hγ₀ dist_nonneg)).mpr fun s => ?_
+  rw [Real.dist_eq]
+  refine abs_lse_sub_le τ hτ _ _ _ fun a => ?_
+  have hrw : (M.r s a + M.γ * ∑ s', (M.P s a) s' * V s')
+        - (M.r s a + M.γ * ∑ s', (M.P s a) s' * W s')
+      = M.γ * ((∑ s', (M.P s a) s' * V s') - ∑ s', (M.P s a) s' * W s') := by ring
+  rw [hrw, abs_mul, abs_of_nonneg hγ₀]
+  exact mul_le_mul_of_nonneg_left (abs_expect_sub_le M V W s a) hγ₀
+
+/-- The contraction packaged for `ContractingWith`, at rate `‖γ‖₊`. -/
+theorem contractingWith_softOptBackup (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) :
+    ContractingWith ⟨M.γ, hγ₀⟩ (softOptBackup M τ) := by
+  refine ⟨?_, ?_⟩
+  · exact_mod_cast hγ₁
+  · refine LipschitzWith.of_dist_le_mul fun V W => ?_
+    exact dist_softOptBackup_le M τ hτ hγ₀ V W
+
+/-- **`Ṽ*_τ` — the optimal soft value**, as the fixed point of the soft Bellman
+optimality operator. This is the object Mei's Eq. (26) names.
+
+Constructed, not asserted. -/
+noncomputable def VsoftOpt (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) : S → ℝ :=
+  ContractingWith.fixedPoint (softOptBackup M τ)
+    (contractingWith_softOptBackup M τ hτ hγ₀ hγ₁)
+
+/-- **The soft Bellman optimality equation.** `Ṽ*_τ(s) = τ log ∑ₐ exp(Q̃*_τ(s,a)/τ)`
+— Mei's Eq. (26), now a theorem. -/
+theorem VsoftOpt_fixed (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) :
+    VsoftOpt M τ hτ hγ₀ hγ₁ s
+      = lse τ (fun a => M.r s a
+          + M.γ * ∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s') := by
+  have h := ContractingWith.fixedPoint_isFixedPt
+    (contractingWith_softOptBackup M τ hτ hγ₀ hγ₁)
+  exact (congrFun h.symm s)
+
+/-- The soft-optimal action values, `Q̃*_τ(s,a) = r(s,a) + γ ∑ P(s'|s,a) Ṽ*_τ(s')`. -/
+noncomputable def QsoftOpt (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) : ℝ :=
+  M.r s a + M.γ * ∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s'
+
+/-- **`π*_τ` — THE SOFT-OPTIMAL POLICY.** `π*_τ(a|s) = softmax(Q̃*_τ(s,·)/τ)(a)`,
+Mei's Eq. (25).
+
+This is the object Lemma 15's right-hand side is stated over, and it did not
+exist in this repo before. Every action gets strictly positive probability
+(`softOptimalPolicy_pos`). -/
+noncomputable def softOptimalPolicy (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) : Policy S A :=
+  fun s => softmax (fun a => QsoftOpt M τ hτ hγ₀ hγ₁ s a / τ)
+
+@[simp] theorem softOptimalPolicy_apply (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
+    (softOptimalPolicy M τ hτ hγ₀ hγ₁ s) a
+      = Real.exp (QsoftOpt M τ hτ hγ₀ hγ₁ s a / τ)
+          / ∑ a', Real.exp (QsoftOpt M τ hτ hγ₀ hγ₁ s a' / τ) := rfl
+
+/-- `π*_τ` is everywhere strictly positive — a softmax never zeroes an action. -/
+theorem softOptimalPolicy_pos (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
+    0 < (softOptimalPolicy M τ hτ hγ₀ hγ₁ s) a :=
+  softmax_pos _ a
 
 end SoftOptimal
 
