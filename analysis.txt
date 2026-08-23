@@ -1,0 +1,22 @@
+Recursion requirement (from hkey), with L=log A, g=gamma, u=1-g, E=entL, B=(E+c*L)/u^3:
+   E + g*( 4L/u + 2D + 2D + B ) <= B,  D = 2L/u^2
+=> E + g*(4L/u + 8L/u^2) + g*B <= B
+=> E + g*(4L/u + 8L/u^2) <= (1-g)*B = u*B = (E + c*L)/u^2
+Multiply by u^2:
+   E*u^2 + g*(4L*u + 8L) <= E + c*L
+=> c*L >= E*(u^2 - 1) + 4*g*L*u + 8*g*L
+=> c*L >= -E*g*(2-g) + 4*g*L*(1-g) + 8*g*L
+Since E>=0 and the -E term only helps, sufficient:
+   c*L >= 4*g*L*(1-g) + 8*g*L   for all g in [0,1)
+RHS/L = 4g(1-g) + 8g. At g->1: 0 + 8 = 8. Derivative: 4-8g+8 = 12-8g >0, so increasing on [0,1].
+Max over g in [0,1) is at g->1: -> 8.  sup = 8, NOT attained.
+So c = 8 SUFFICES (strict sup, and with E>=0 slack it is comfortable).
+Actually check: need 4g(1-g)+8g <= 8 i.e. 4g -4g^2 +8g <=8 i.e. -4g^2+12g-8<=0 i.e. 4(g^2-3g+2)>=0 i.e. 4(g-1)(g-2)>=0. For g<1: (g-1)<0,(g-2)<0 => product>0. TRUE. Equality only at g=1 or g=2.
+=> c = 8 works exactly. The 12 was pure slack; 8 is the true minimum on this route (tight as g->1).
+
+Check P(g) = 8 - 8g - 4g(1-g)^2 - 8g(1-g) on [0,1):
+ = 8 - 8g - 4g(1-2g+g^2) - 8g + 8g^2
+ = 8 - 8g - 4g + 8g^2 - 4g^3 - 8g + 8g^2
+ = 8 - 20g + 16g^2 - 4g^3
+ = 4*(2 - 5g + 4g^2 - g^3) = -4*(g^3 - 4g^2 + 5g - 2) = -4*(g-1)^2*(g-2) = 4*(g-1)^2*(2-g)
+ >= 0 for g<=2.  TRUE on [0,1). Good -- factors as 4(1-g)^2(2-g).

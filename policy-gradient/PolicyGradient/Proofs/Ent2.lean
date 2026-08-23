@@ -1195,7 +1195,7 @@ approximation of the paper: every inequality is proved. -/
 
 /-- The smoothness constant proved in this file. -/
 noncomputable def entBeta (A : Type*) [Fintype A] (γ : ℝ) : ℝ :=
-  (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - γ) ^ 3
+  (entL (A := A) + 8 * Real.log (Fintype.card A)) / (1 - γ) ^ 3
 
 /-- `WH` is Lipschitz, uniformly in the horizon, with the gradient bound. -/
 theorem WH_lipschitz (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ₁ θ₂ : E S A) (s : S) :
@@ -1383,17 +1383,17 @@ theorem DWH_lipschitz (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ₁
         ≤ entBeta (A := A) M.γ := by
       have hDexp : D = 2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2 := hD
       have hβexp : entBeta (A := A) M.γ
-          = (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3 := rfl
+          = (entL (A := A) + 8 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3 := rfl
       rw [hDexp, hβexp, ← sub_nonneg]
-      have hexpand : (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3
+      have hexpand : (entL (A := A) + 8 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3
           - (entL (A := A)
             + M.γ * ((4 * (Real.log (Fintype.card A) / (1 - M.γ))
                 + 2 * (2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2))
               + (2 * (2 * Real.log (Fintype.card A) / (1 - M.γ) ^ 2)
-                + (entL (A := A) + 12 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3)))
+                + (entL (A := A) + 8 * Real.log (Fintype.card A)) / (1 - M.γ) ^ 3)))
           = (entL (A := A) * (1 - (1 - M.γ) ^ 3 - M.γ)
               + Real.log (Fintype.card A)
-                * (12 - 12 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ)))
+                * (8 - 8 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ)))
             / (1 - M.γ) ^ 3 := by
         field_simp; ring
       rw [hexpand]
@@ -1404,9 +1404,13 @@ theorem DWH_lipschitz (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ₁
         have : (0:ℝ) ≤ 1 - (1 - M.γ) ^ 3 - M.γ := by nlinarith
         exact mul_nonneg hLn this
       have h2 : (0:ℝ) ≤ Real.log (Fintype.card A)
-          * (12 - 12 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ)) := by
-        have : (0:ℝ) ≤ 12 - 12 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ) := by
-          nlinarith
+          * (8 - 8 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ)) := by
+        have : (0:ℝ) ≤ 8 - 8 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ) := by
+          have hfac : 8 - 8 * M.γ - 4 * M.γ * (1 - M.γ) ^ 2 - 8 * M.γ * (1 - M.γ)
+              = 4 * (1 - M.γ) ^ 2 * (2 - M.γ) := by ring
+          rw [hfac]
+          have h2g : (0:ℝ) ≤ 2 - M.γ := by linarith
+          positivity
         exact mul_nonneg hL this
       linarith
     nlinarith [hdn]
