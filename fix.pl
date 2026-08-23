@@ -1,0 +1,5 @@
+local $/; open(F,'<',$ARGV[0]); my $t=<F>; close F;
+$t =~ s/        rw \[← Finset\.mul_sum, ← Finset\.mul_sum\]\n        rw \[show \(∑ i : S, \(M\.P s p\.1\) i \* \(M\.P s p\.2\) s2'\)/        rw [← Finset.mul_sum]\n        rw [show (∑ i : S, (M.P s p.1) i * (M.P s p.2) s2')/;
+$t =~ s/        rw \[← Finset\.mul_sum, ← Finset\.mul_sum\]\n        rw \[show \(∑ i : S, step M π y\.1 i \* step M π' y\.2 s2'\)/        rw [← Finset.mul_sum]\n        rw [show (∑ i : S, step M π y.1 i * step M π' y.2 s2')/;
+$t =~ s/      exact Prod\.ext rfl hx\n    · intro x hx\n      simp only \[Finset\.mem_filter, Finset\.mem_univ, true_and\] at hx\n      show \(c\.joint s\) x = \(c\.joint s\) \(x\.1, x\.1\)\n      congr 1\n      exact \(Prod\.ext rfl hx\)\.symm/      exact Prod.ext rfl hx.symm\n    · intro x hx\n      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx\n      show (c.joint s) x = (c.joint s) (x.1, x.1)\n      congr 1\n      exact (Prod.ext rfl hx.symm).symm/;
+open(O,'>',$ARGV[0]); print O $t; close O;
