@@ -1,0 +1,223 @@
+
+/-! ## Theorem 1, by the paper's route
+
+VERBATIM, Schulman et al. (arXiv:1502.05477v5), eqs. (41)–(45):
+
+> The preceding Lemma bounds the difference in expected advantage at each
+> timestep `t`. We can sum over time to bound the difference between `η(π̃)` and
+> `L_π(π̃)`. Subtracting Equation (26) and Equation (27), and defining
+> `ε = max_{s,a} |A_π(s,a)|`,
+> ```
+> |η(π̃) − L_π(π̃)| = |∑_{t=0}^∞ γ^t (E_{τ∼π̃}[Ā(s_t)] − E_{τ∼π}[Ā(s_t)])|   (41)
+>                  ≤ ∑_{t=0}^∞ γ^t · 4α(1 − (1 − α)^t)                      (42)
+>                  = 4α ( 1/(1−γ) − 1/(1−γ(1−α)) )                          (43)
+>                  = 4α²γ / ((1−γ)(1−γ(1−α)))                               (44)
+>                  ≤ 4α²γ / (1−γ)²                                          (45)
+> ```
+
+(the paper's (42)–(44) drop the `ε` that its own preceding sentence defines and
+that (45) is used with; it is carried explicitly throughout here.)
+
+Eq. (43)'s geometric identity is `∑_t γ^t(1 − (1−α)^t) = 1/(1−γ) −
+1/(1−γ(1−α))`, which equals `αγ/((1−γ)(1−γ(1−α)))`; the final step (45) uses
+`1 − γ(1−α) ≥ 1 − γ`, valid because `α ≥ 0` and `γ ≥ 0`.
+-/
+
+section Theorem1
+
+/-- `∑_s d^{π''}(s₀,s)·f(s) = ∑'_t γ^t ∑_s visit_t(s₀,s)·f(s)` — swapping the
+finite state sum past the `tsum` over time. This is eqs. (26)/(27) read in the
+occupancy form the repo uses. -/
+theorem dinf_weighted_eq_tsum (M : FiniteMDP S A) (π'' : Policy S A)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s₀ : S) (f : S → ℝ) :
+    ∑ s, dinf M π'' s₀ s * f s
+      = ∑' t : ℕ, M.γ ^ t * ∑ s, visit M π'' t s₀ s * f s := by
+  have hs : ∀ s : S, Summable (fun t : ℕ => M.γ ^ t * visit M π'' t s₀ s * f s) :=
+    fun s => ((summable_dvisit M π'' hγ₀ hγ₁ s₀ s).mul_right (f s))
+  have hstep : ∀ s : S, dinf M π'' s₀ s * f s
+      = ∑' t : ℕ, M.γ ^ t * visit M π'' t s₀ s * f s := by
+    intro s
+    unfold dinf
+    exact ((summable_dvisit M π'' hγ₀ hγ₁ s₀ s).tsum_mul_right (f s))
+  rw [Finset.sum_congr rfl (fun s _ => hstep s)]
+  rw [← Summable.tsum_finsetSum (fun s _ => hs s)]
+  refine tsum_congr fun t => ?_
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun s _ => by ring
+
+/-- The `γ^t`-weighted per-timestep expectation is summable. -/
+theorem summable_weighted (M : FiniteMDP S A) (π'' : Policy S A)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s₀ : S) (f : S → ℝ) :
+    Summable (fun t : ℕ => M.γ ^ t * ∑ s, visit M π'' t s₀ s * f s) := by
+  have hsplit : ∀ t : ℕ, M.γ ^ t * ∑ s, visit M π'' t s₀ s * f s
+      = ∑ s, M.γ ^ t * visit M π'' t s₀ s * f s := by
+    intro t
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun s _ => by ring
+  refine (summable_congr hsplit).mpr ?_
+  exact summable_sum (fun s _ => (summable_dvisit M π'' hγ₀ hγ₁ s₀ s).mul_right (f s))
+
+/-- **The geometric identity of eq. (43)–(44).**
+
+`∑_t γ^t (1 − (1−α)^t) = 1/(1−γ) − 1/(1−γ(1−α)) = αγ / ((1−γ)(1−γ(1−α)))`. -/
+theorem tsum_geometric_gap (γ α : ℝ) (hγ₀ : 0 ≤ γ) (hγ₁ : γ < 1)
+    (hα₀ : 0 ≤ α) (hα₁ : α ≤ 1) :
+    ∑' t : ℕ, γ ^ t * (1 - (1 - α) ^ t)
+      = α * γ / ((1 - γ) * (1 - γ * (1 - α))) := by
+  have hβ₀ : 0 ≤ γ * (1 - α) := mul_nonneg hγ₀ (by linarith)
+  have hβ₁ : γ * (1 - α) < 1 := by nlinarith
+  have hg1 : ∑' t : ℕ, γ ^ t = (1 - γ)⁻¹ := tsum_geometric_of_lt_one hγ₀ hγ₁
+  have hg2 : ∑' t : ℕ, (γ * (1 - α)) ^ t = (1 - γ * (1 - α))⁻¹ :=
+    tsum_geometric_of_lt_one hβ₀ hβ₁
+  have hs1 : Summable (fun t : ℕ => γ ^ t) := summable_geometric_of_lt_one hγ₀ hγ₁
+  have hs2 : Summable (fun t : ℕ => (γ * (1 - α)) ^ t) :=
+    summable_geometric_of_lt_one hβ₀ hβ₁
+  have hcongr : ∀ t : ℕ, γ ^ t * (1 - (1 - α) ^ t) = γ ^ t - (γ * (1 - α)) ^ t := by
+    intro t; rw [mul_pow]; ring
+  rw [tsum_congr hcongr, hs1.tsum_sub hs2, hg1, hg2]
+  have h1 : (1 : ℝ) - γ ≠ 0 := by linarith
+  have h2 : (1 : ℝ) - γ * (1 - α) ≠ 0 := by linarith
+  field_simp
+  ring
+
+/-- **TRPO Theorem 1, by the paper's coupling route** (`trpo_theorem1_coupled`).
+
+The paper's own Appendix-A argument, end to end: `η(π̃) − L_π(π̃)` is the
+`γ^t`-weighted sum of the per-timestep gaps (eq. (41)); each gap is bounded by
+Lemma 3 (eq. (42)); the geometric sum is evaluated (eqs. (43)–(44)) and then
+relaxed with `1 − γ(1−α) ≥ 1 − γ` (eq. (45)).
+
+**The constant.** This route delivers the *sharper* eq. (44) constant
+
+```
+4 ε α² γ / ((1 − γ)(1 − γ(1 − α)))
+```
+
+and only then relaxes to `4γε/(1−γ)² · α²`, the frozen `trpo_theorem1`
+constant. Both are stated: `trpo_theorem1_coupled_sharp` is eq. (44),
+`trpo_theorem1_coupled` is eq. (45). The relaxed constant **agrees exactly**
+with the occupancy-route `trpo_theorem1_proof` in `Proofs/TRPO.lean`. -/
+theorem trpo_theorem1_coupled_sharp {π π' : Policy S A} {α : ℝ}
+    (M : FiniteMDP S A) (c : Coupling π π' α)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (hα : α ≤ 1)
+    (ε : ℝ) (hε : ∀ s a, |advInf M π s a| ≤ ε) (s₀ : S) :
+    |trpoSurrogate M π π' s₀ - Vinf M π' s₀|
+      ≤ 4 * ε * α ^ 2 * M.γ / ((1 - M.γ) * (1 - M.γ * (1 - α))) := by
+  have hεnn : 0 ≤ ε := le_trans (abs_nonneg _) (hε s₀ (Classical.arbitrary A))
+  have hαnn : 0 ≤ α := c.alpha_nonneg
+  set f : S → ℝ := advGapInf M π π' with hf
+  -- eq. (41): the surrogate error is the γ-weighted sum of per-timestep gaps
+  have hL : trpoSurrogate M π π' s₀ = Vinf M π s₀ + ∑ s, dinf M π s₀ s * f s := rfl
+  have hη : Vinf M π' s₀ = Vinf M π s₀ + ∑ s, dinf M π' s₀ s * f s := by
+    have h := trpo_lemma1_proof M π π' hr hγ₀ hγ₁ s₀
+    have h2 : ∑ s, dinf M π' s₀ s * ∑ a, (π' s) a * advInf M π s a
+        = ∑ s, dinf M π' s₀ s * f s := rfl
+    rw [h2] at h
+    linarith
+  have hs1 := summable_weighted M π' hγ₀ hγ₁ s₀ f
+  have hs2 := summable_weighted M π hγ₀ hγ₁ s₀ f
+  have hgap : trpoSurrogate M π π' s₀ - Vinf M π' s₀
+      = -∑' t : ℕ, (M.γ ^ t * ((∑ s, visit M π' t s₀ s * f s)
+          - ∑ s, visit M π t s₀ s * f s)) := by
+    have hsub : ∑' t : ℕ, (M.γ ^ t * ((∑ s, visit M π' t s₀ s * f s)
+          - ∑ s, visit M π t s₀ s * f s))
+        = (∑' t : ℕ, M.γ ^ t * ∑ s, visit M π' t s₀ s * f s)
+          - ∑' t : ℕ, M.γ ^ t * ∑ s, visit M π t s₀ s * f s := by
+      rw [← hs1.tsum_sub hs2]
+      exact tsum_congr fun t => by ring
+    rw [hsub, ← dinf_weighted_eq_tsum M π' hγ₀ hγ₁ s₀ f,
+      ← dinf_weighted_eq_tsum M π hγ₀ hγ₁ s₀ f, hL, hη]
+    ring
+  -- eq. (42): bound each term by Lemma 3
+  have hterm : ∀ t : ℕ, |M.γ ^ t * ((∑ s, visit M π' t s₀ s * f s)
+      - ∑ s, visit M π t s₀ s * f s)|
+      ≤ (4 * α * ε) * (M.γ ^ t * (1 - (1 - α) ^ t)) := by
+    intro t
+    rw [abs_mul, abs_of_nonneg (pow_nonneg hγ₀ t)]
+    have h := lemma3 M c s₀ hr hγ₀ hγ₁ hα ε hε t
+    calc M.γ ^ t * |(∑ s, visit M π' t s₀ s * f s) - ∑ s, visit M π t s₀ s * f s|
+        ≤ M.γ ^ t * (4 * α * (1 - (1 - α) ^ t) * ε) :=
+          mul_le_mul_of_nonneg_left h (pow_nonneg hγ₀ t)
+      _ = (4 * α * ε) * (M.γ ^ t * (1 - (1 - α) ^ t)) := by ring
+  -- eqs. (43)–(44): sum the geometric series
+  have hβ₀ : 0 ≤ M.γ * (1 - α) := mul_nonneg hγ₀ (by linarith)
+  have hβ₁ : M.γ * (1 - α) < 1 := by nlinarith
+  have hsg : Summable (fun t : ℕ => M.γ ^ t * (1 - (1 - α) ^ t)) := by
+    have hcongr : ∀ t : ℕ, M.γ ^ t * (1 - (1 - α) ^ t)
+        = M.γ ^ t - (M.γ * (1 - α)) ^ t := by intro t; rw [mul_pow]; ring
+    exact (summable_congr hcongr).mpr
+      ((summable_geometric_of_lt_one hγ₀ hγ₁).sub
+        (summable_geometric_of_lt_one hβ₀ hβ₁))
+  have hsb : Summable (fun t : ℕ => (4 * α * ε) * (M.γ ^ t * (1 - (1 - α) ^ t))) :=
+    hsg.mul_left _
+  have habs : Summable (fun t : ℕ => |M.γ ^ t * ((∑ s, visit M π' t s₀ s * f s)
+      - ∑ s, visit M π t s₀ s * f s)|) :=
+    Summable.of_nonneg_of_le (fun t => abs_nonneg _) hterm hsb
+  have hnorm : Summable (fun t : ℕ => ‖M.γ ^ t * ((∑ s, visit M π' t s₀ s * f s)
+      - ∑ s, visit M π t s₀ s * f s)‖) := by
+    simpa only [Real.norm_eq_abs] using habs
+  have hle : |∑' t : ℕ, (M.γ ^ t * ((∑ s, visit M π' t s₀ s * f s)
+      - ∑ s, visit M π t s₀ s * f s))|
+      ≤ (4 * α * ε) * (α * M.γ / ((1 - M.γ) * (1 - M.γ * (1 - α)))) := by
+    have h1 := norm_tsum_le_tsum_norm hnorm
+    rw [Real.norm_eq_abs] at h1
+    refine le_trans h1 ?_
+    have h2 : ∑' t : ℕ, ‖M.γ ^ t * ((∑ s, visit M π' t s₀ s * f s)
+        - ∑ s, visit M π t s₀ s * f s)‖
+        ≤ ∑' t : ℕ, (4 * α * ε) * (M.γ ^ t * (1 - (1 - α) ^ t)) := by
+      refine Summable.tsum_le_tsum (fun t => by
+        simpa only [Real.norm_eq_abs] using hterm t) hnorm hsb
+    refine le_trans h2 (le_of_eq ?_)
+    rw [hsg.tsum_mul_left, tsum_geometric_gap M.γ α hγ₀ hγ₁ hαnn hα]
+  rw [hgap, abs_neg]
+  refine le_trans hle (le_of_eq ?_)
+  have hd1 : (1 : ℝ) - M.γ ≠ 0 := by linarith
+  have hd2 : (1 : ℝ) - M.γ * (1 - α) ≠ 0 := by linarith
+  field_simp
+  ring
+
+/-- **TRPO Theorem 1, by the paper's coupling route**, eq. (45) form.
+
+VERBATIM, Schulman et al. (arXiv:1502.05477v5) Theorem 1:
+
+> **Theorem 1.** Let `α = D_TV^max(π_old, π_new)`. Then the following bound
+> holds:
+> ```
+> η(π_new) ≥ L_{π_old}(π_new) − (4γε/(1−γ)²)·α²
+> ```
+> where `ε = max_{s,a} |A_π(s,a)|`.
+
+Obtained from `trpo_theorem1_coupled_sharp` by `1 − γ(1−α) ≥ 1 − γ`. **The
+constant is exactly `4γε/(1−γ)²`** — identical to the paper's and to the
+occupancy-route `Proofs.trpo_theorem1_proof`, with no discrepancy. -/
+theorem trpo_theorem1_coupled {π π' : Policy S A} {α : ℝ}
+    (M : FiniteMDP S A) (c : Coupling π π' α)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (hα : α ≤ 1)
+    (ε : ℝ) (hε : ∀ s a, |advInf M π s a| ≤ ε) (s₀ : S) :
+    trpoSurrogate M π π' s₀ - 4 * M.γ * ε / (1 - M.γ) ^ 2 * α ^ 2
+      ≤ Vinf M π' s₀ := by
+  have hεnn : 0 ≤ ε := le_trans (abs_nonneg _) (hε s₀ (Classical.arbitrary A))
+  have hαnn : 0 ≤ α := c.alpha_nonneg
+  have hsharp := trpo_theorem1_coupled_sharp M c hr hγ₀ hγ₁ hα ε hε s₀
+  have hle : trpoSurrogate M π π' s₀ - Vinf M π' s₀
+      ≤ 4 * ε * α ^ 2 * M.γ / ((1 - M.γ) * (1 - M.γ * (1 - α))) :=
+    le_trans (le_abs_self _) hsharp
+  -- eq. (45): `1 − γ(1−α) ≥ 1 − γ`
+  have hd1 : (0 : ℝ) < 1 - M.γ := by linarith
+  have hd2 : (0 : ℝ) < 1 - M.γ * (1 - α) := by nlinarith
+  have hge : 1 - M.γ ≤ 1 - M.γ * (1 - α) := by nlinarith
+  have hrelax : 4 * ε * α ^ 2 * M.γ / ((1 - M.γ) * (1 - M.γ * (1 - α)))
+      ≤ 4 * M.γ * ε / (1 - M.γ) ^ 2 * α ^ 2 := by
+    rw [div_le_iff₀ (by positivity)]
+    have hnum : (0 : ℝ) ≤ 4 * ε * α ^ 2 * M.γ := by positivity
+    have hexp : 4 * M.γ * ε / (1 - M.γ) ^ 2 * α ^ 2
+        * ((1 - M.γ) * (1 - M.γ * (1 - α)))
+        = (4 * ε * α ^ 2 * M.γ) * ((1 - M.γ * (1 - α)) / (1 - M.γ)) := by
+      field_simp; ring
+    rw [hexp]
+    have hfrac : 1 ≤ (1 - M.γ * (1 - α)) / (1 - M.γ) :=
+      (one_le_div hd1).mpr hge
+    nlinarith
+  linarith
+
+end Theorem1
