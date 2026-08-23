@@ -530,7 +530,7 @@ theorem gradient_VsoftDist_coord (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
   exact dVsoftDist_single M F hF τ hτ hr hγ₀ hγ₁ μ θ s a
 
 /-- `d^π_μ(s) ≤ 1/(1−γ)`. -/
-theorem dinfDist_le_one_div (M : FiniteMDP S A) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+theorem dinfDist_le_one_div_ent6 (M : FiniteMDP S A) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
     (π : Policy S A) (μ : Dist S) (s : S) : dinfDist M π μ s ≤ 1 / (1 - M.γ) := by
   unfold dinfDist
   calc ∑ s₀, μ s₀ * dinf M π s₀ s ≤ ∑ s₀, μ s₀ * (1 / (1 - M.γ)) :=
@@ -586,7 +586,7 @@ theorem lemma16_state (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
   have hdnn : ∀ t, 0 ≤ dinfDist M (F.toPolicy (θ t)) μ s := fun t =>
     dinfDist_nonneg M hγ₀ _ μ s
   have hdle : ∀ t, dinfDist M (F.toPolicy (θ t)) μ s ≤ 1 / (1 - M.γ) := fun t =>
-    dinfDist_le_one_div M hγ₀ hγ₁ _ μ s
+    dinfDist_le_one_div_ent6 M hγ₀ hγ₁ _ μ s
   -- (i) the recursion in coordinates
   have hurec : ∀ t a, u (t + 1) a = u t a + g t a := by
     intro t a
@@ -963,7 +963,7 @@ theorem dinfDist_le_mul_dinfDist (M : FiniteMDP S A) (hγ₀ : 0 ≤ M.γ) (hγ�
     (π π' : Policy S A) (μ : Dist S) (hμ : ∀ s, 0 < μ s) (s : S) :
     dinfDist M π' μ s ≤ (invMuSup μ / (1 - M.γ)) * dinfDist M π μ s := by
   have hpos : (0:ℝ) < 1 - M.γ := by linarith
-  have h1 : dinfDist M π' μ s ≤ 1 / (1 - M.γ) := dinfDist_le_one_div M hγ₀ hγ₁ π' μ s
+  have h1 : dinfDist M π' μ s ≤ 1 / (1 - M.γ) := dinfDist_le_one_div_ent6 M hγ₀ hγ₁ π' μ s
   have h2 : μ s ≤ dinfDist M π μ s := mu_le_dinfDist M hγ₀ hγ₁ π μ s
   have h3 : (1:ℝ) ≤ invMuSup μ * μ s := one_le_invMuSup_mul μ hμ s
   have hiv : (0:ℝ) < invMuSup μ := invMuSup_pos μ hμ
@@ -1322,7 +1322,7 @@ end TypeMatch
 #print axioms softmax_ge_of_centLogit_ge
 #print axioms grad_coord
 #print axioms gradient_VsoftDist_coord
-#print axioms dinfDist_le_one_div
+#print axioms dinfDist_le_one_div_ent6
 #print axioms lemma16_state
 #print axioms soft_c_positive
 #print axioms VsoftDist_split
