@@ -192,4 +192,43 @@ noncomputable def tvAt (π π' : Policy S A) (s : S) : ℝ :=
 /-- `α = D_TV^max(π_old, π_new)` — the maximum over states. -/
 noncomputable def tvMax (π π' : Policy S A) : ℝ := ⨆ s : S, tvAt π π' s
 
+/-! ### GAE vocabulary (Schulman et al., arXiv:1506.02438)
+
+*High-Dimensional Continuous Control Using Generalized Advantage Estimation*,
+ICLR 2016. Kept here rather than in `GAE.lean` for the same reason as the TRPO
+vocabulary: proof files must not import goal files. -/
+
+/-- The **TD residual** of an arbitrary value estimate `V`, VERBATIM from the
+paper's definition preceding eq. (10):
+
+> Let `V` be an approximate value function. Define
+> `δ_t^V = r_t + γV(s_{t+1}) − V(s_t)`, i.e. the TD residual of `V` with
+> discount `γ`.
+
+Stated here at a state-action pair with the successor averaged out, which is
+the `E_{s_{t+1}}` of eq. (10). `V` is arbitrary — the whole point of the paper
+is what happens when it is *not* `V^π`. -/
+noncomputable def tdResidual (M : FiniteMDP S A) (V : S → ℝ) (s : S) (a : A) : ℝ :=
+  M.r s a + M.γ * (∑ s', (M.P s a) s' * V s') - V s
+
+/-- **GAE(γ,λ)** as the discounted sum of TD residuals, VERBATIM from eq. (16):
+
+> `Â_t^{GAE(γ,λ)} := ∑_{l=0}^∞ (γλ)^l δ_{t+l}^V`
+
+This is the closed form the paper derives from the exponentially-weighted
+average of the k-step estimators in eq. (16); `gaeWeightSum` below is the
+identity that makes the two agree. -/
+noncomputable def gaeCoeff (M : FiniteMDP S A) (lam : ℝ) (l : ℕ) : ℝ :=
+  (M.γ * lam) ^ l
+
+/-- The `k`-step advantage estimator, VERBATIM from the display before eq. (16):
+
+> `Â_t^{(k)} := ∑_{l=0}^{k−1} γ^l δ_{t+l}^V
+>            = −V(s_t) + r_t + γr_{t+1} + ... + γ^{k−1}r_{t+k−1} + γ^k V(s_{t+k})`
+
+Here indexed by a sequence of residuals rather than a trajectory, so the
+telescoping identity can be stated without trajectory machinery. -/
+noncomputable def kStepEst (M : FiniteMDP S A) (δ : ℕ → ℝ) (k : ℕ) : ℝ :=
+  ∑ l ∈ Finset.range k, M.γ ^ l * δ l
+
 end PolicyGradient
