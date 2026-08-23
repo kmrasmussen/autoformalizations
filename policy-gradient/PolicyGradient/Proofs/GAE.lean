@@ -247,6 +247,7 @@ end TypeMatch
 #print axioms gae_weighted_average_eq_residual_sum_proof
 #print axioms gae_partial_telescope
 #print axioms tendsto_pow_mul_bounded
+#print axioms gaeTerm_summable
 #print axioms summable_pow_mul_bounded
 #print axioms tsum_geometric_tail
 
