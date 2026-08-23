@@ -59,8 +59,11 @@ What *is* established here, all machine-checked and axiom-clean:
   isolates its off-support half `π̄(a|s) = 0 → A^{π̄}(s,a) ≤ 0` as the residue.
   `AstarInLimitSupport` implies neither of those and is implied by both together
   only trivially; it is `|S|` strict-positivity facts about a *single* action per
-  state.  `astarInLimitSupport_weaker_than_full_support` records that it follows
-  from the strictly stronger "limit policy has full support".
+  state.  `astarInLimitSupport_of_full_support` records that it follows
+  from the strictly stronger "limit policy has full support", and
+  `astarInLimitSupport_of_det_astar_limit` shows it is *not vacuous*: the
+  deterministic `a*` limit — the generic successful outcome of softmax ascent —
+  satisfies it with `π̄(a*(s)|s) = 1`.
 
   The proof is the composition the broken cycle *does* enable, but with the
   quantifiers arranged the other way round from the task's step 2:
@@ -455,9 +458,59 @@ theorem tendsto_vstar_of_astarInLimitSupport
     (fun L hL => hclosed_of_astarInLimitSupport (M := M) F hF hr hγ₀ hγ₁ μ θ htraj
       hasc πstar hstar astar hastar hsupp L hL)
 
+
+
+
+/-! ### `AstarInLimitSupport` is genuinely weaker
+
+Two checks that the hypothesis is neither vacuous nor secretly the theorem. -/
+
+/-- **`AstarInLimitSupport` follows from a fully-supported reachable limit.**
+
+If *some* subsequential limit policy `π̄` has full support (`0 < π̄(a|s)` for
+**every** action, not just `a*`) and reaches every state from `μ`, then
+`AstarInLimitSupport` holds — the `a*` conjunct is one instance of full support.
+
+This substantiates "strictly weaker": full support is `|S|·|A|` strict
+inequalities, `AstarInLimitSupport`'s support conjunct is `|S|` of them.  The
+converse fails, since `AstarInLimitSupport` says nothing about the suboptimal
+actions and is compatible with `π̄` being the *deterministic* `a*` policy — which
+is precisely the limit softmax ascent is expected to produce, and at which full
+support is false. -/
+theorem astarInLimitSupport_of_full_support
+    (F : VecPolicy S A (E S A)) (μ : S) (θ : ℕ → E S A) (astar : S → A)
+    (πbar : Policy S A)
+    (hsub : ∃ φ : ℕ → ℕ, StrictMono φ ∧
+      Tendsto (fun k s a => (F.toPolicy (θ (φ k)) s) a) atTop
+        (nhds (fun s a => (πbar s) a)))
+    (hreach : ∀ s, 0 < dinf M πbar μ s)
+    (hfull : ∀ s a, 0 < (πbar s) a) :
+    AstarInLimitSupport M F μ θ astar :=
+  ⟨πbar, hsub, hreach, fun s => hfull s (astar s)⟩
+
+/-- **`AstarInLimitSupport` is satisfied by the deterministic `a*` limit.**
+
+The case full support misses, and the one that matters: if the limit policy *is*
+`detPolicy astar` — the generic outcome of softmax ascent when it succeeds,
+since `‖θ t‖ → ∞` drives the limit to a vertex — then the support conjunct holds
+with `π̄(a*(s)|s) = 1`.
+
+So the hypothesis is not vacuous, and it is exactly the statement "the vertex
+ascent converges to is the *right* vertex".  That is the honest content of what
+remains of AKM Theorem 5.1. -/
+theorem astarInLimitSupport_of_det_astar_limit
+    (F : VecPolicy S A (E S A)) (μ : S) (θ : ℕ → E S A) (astar : S → A)
+    (hsub : ∃ φ : ℕ → ℕ, StrictMono φ ∧
+      Tendsto (fun k s a => (F.toPolicy (θ (φ k)) s) a) atTop
+        (nhds (fun s a => (detPolicy astar s) a)))
+    (hreach : ∀ s, 0 < dinf M (detPolicy astar) μ s) :
+    AstarInLimitSupport M F μ θ astar := by
+  refine ⟨detPolicy astar, hsub, hreach, fun s => ?_⟩
+  rw [detPolicy_apply]
+  simp
+
+
 end AKM51c
-
-
 /-! ## 5. Type match
 
 Each main result restated with its own binders, inhabited by the proof term
@@ -502,6 +555,19 @@ theorem typeMatch_vinf_eq_vstar_of_adv_astar_zero
     Vinf M π s₀ = Vstar M s₀ :=
   vinf_eq_vstar_of_adv_astar_zero (M := M) hr hγ₀ hγ₁ πstar hstar astar hastar
     π hadv s₀
+
+/-- Type match for satisfiability: the deterministic `a*` limit — the generic
+successful outcome of softmax ascent — inhabits `AstarInLimitSupport`, so the
+hypothesis is not vacuous.  See `astarInLimitSupport_of_det_astar_limit`. -/
+theorem typeMatch_astarInLimitSupport_of_det_astar_limit
+    (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
+    (μ : S) (θ : ℕ → E S A) (astar : S → A)
+    (hsub : ∃ φ : ℕ → ℕ, StrictMono φ ∧
+      Tendsto (fun k s a => (F.toPolicy (θ (φ k)) s) a) atTop
+        (nhds (fun s a => (detPolicy astar s) a)))
+    (hreach : ∀ s, 0 < dinf M (detPolicy astar) μ s) :
+    AstarInLimitSupport M F μ θ astar :=
+  astarInLimitSupport_of_det_astar_limit (M := M) F μ θ astar hsub hreach
 
 /-- Type match for the main deliverable: `AKM51.tendsto_vstar_of_limit_optimal`'s
 `hclosed`, discharged from `AstarInLimitSupport`.  See
