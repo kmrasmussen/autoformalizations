@@ -1,0 +1,31 @@
+/-- **A persistent value gap does NOT force a mass deficit — and here is why.**
+
+The natural hope is that `mass_lower_of_value_accuracy` read contrapositively
+turns the contradiction hypothesis into policy-space information.  It does not,
+and the failure is instructive enough to record as a checked statement rather
+than a remark.
+
+`mass_lower_of_value_accuracy` chains
+`δ·(1 − p) ≤ Q^π(s,a*) − V^π(s) ≤ V*(s) − V^π(s) ≤ ε`, so a *small* gap forces a
+*large* `p`.  Contrapositively, a *small* `p` forces a *large* gap.  But the
+contradiction hypothesis supplies a large gap and asks for a small `p`, which is
+the converse and is **false**: `δ·(1 − p) ≤ V*(s) − V^π(s)` bounds the gap from
+*below* by the mass deficit, so a large gap is consistent with `p = 1`.  The
+suboptimality can live entirely in the downstream values `V^π(s')` while `π`
+already puts all its mass on `a*` at `s`.
+
+What survives is only the one-sided inequality below, which is exactly
+`Vinf_le_Qmax_sub` composed with `Qinf_le_Qstar`, and which is the *upper* bound
+on the mass deficit — useless for the route, but true and worth having named so
+the next agent does not re-derive it hoping for more. -/
+theorem mass_deficit_le_value_gap
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (s : S) (astar : S → A) (δ : ℝ)
+    (hQstar : Qstar M s (astar s) = Vstar M s)
+    (hsep : ∀ a, a ≠ astar s → Qinf M π s a ≤ Qinf M π s (astar s) - δ) :
+    δ * (1 - (π s) (astar s)) ≤ Vstar M s - Vinf M π s := by
+  have h1 : Vinf M π s ≤ Qinf M π s (astar s) - δ * (1 - (π s) (astar s)) :=
+    Vinf_le_Qmax_sub M hr hγ₀ hγ₁ π s astar δ hsep
+  have h2 : Qinf M π s (astar s) ≤ Vstar M s := by
+    rw [← hQstar]; exact Qinf_le_Qstar M hr hγ₀ hγ₁ π s (astar s)
+  linarith

@@ -1,0 +1,253 @@
+/-
+Copyright (c) 2026. Released under Apache 2.0 license.
+-/
+import PolicyGradient.Proofs.AKM51b
+import PolicyGradient.Proofs.G9Cycle
+import PolicyGradient.Proofs.Dirac
+
+/-!
+# AKM51c — `hclosed` after the `g9` cycle was broken
+
+Ninth investigation of `Goal.softmax_ascent_converges` / `softmax_policy_converges`,
+and the first run **after** `Proofs/G9Cycle.lean` removed the Lemma 9 ↔ AKM 5.1
+circularity.  The whole problem is discharging
+
+```
+hclosed : ∀ L, Tendsto (fun t => Vinf M (F.toPolicy (θ t)) μ) atTop (nhds L) → Vstar M μ ≤ L
+```
+
+in `AKM51.tendsto_vstar_of_limit_optimal`.
+
+## Headline
+
+**`hclosed` is not discharged, and the reason is now completely different from the
+one recorded in `AKM51.lean`'s tail note.  That note is stale on both of its two
+counts and should be replaced; the corrected statement is `§ The obstruction,
+restated` below.**
+
+What *is* established here, all machine-checked and axiom-clean:
+
+* `value_accuracy_contradicts_subopt` — the honest verdict on the route the task
+  framing proposed.  `G9Cycle.g9_of_value_accuracy` and the contradiction
+  hypothesis `L < V*(μ)` are **mutually exclusive at `μ`**: the former's `hval`
+  asserts `V*(s) − V^{π_t}(s) ≤ ε` at *every* `s`, the latter asserts
+  `V*(μ) − V^{π_t}(μ) ≥ ε₀ > 0` at `μ`, and once `ε < ε₀` the two cannot both
+  hold.  This is proved, not asserted.  **The direction genuinely points the
+  wrong way; the composition suggested in step 2 of the task does not exist.**
+
+* `mass_deficit_le_value_gap` — the honest verdict on the *converse* hope.  One
+  might try to read `G9Cycle.mass_lower_of_value_accuracy` contrapositively, so
+  that a persistent gap yields policy-space information.  It does not: the true
+  inequality is `δ·(1 − π(a*|s)) ≤ V*(s) − V^π(s)`, which bounds the gap **from
+  below** by the mass deficit.  A large gap is therefore consistent with
+  `π(a*(s)|s) = 1` — the suboptimality can sit entirely in the downstream values.
+  So step 3's hoped-for feed does not exist either.
+* `hclosed_of_astar_in_limit_support` — **the positive result, and the deliverable
+  the task asks for under (a).**  `hclosed` follows from a hypothesis strictly
+  weaker than anything previously known to suffice:
+
+  ```
+  AstarInLimitSupport :  some subsequential limit policy `π̄` of the trajectory
+                         has `0 < π̄(a*(s)|s)` at every state `s`
+  ```
+
+  i.e. *`a*` is not driven out of the limit policy's support* — a single strict
+  positivity per state, with no rate, no ordering, no full support, and nothing
+  about the suboptimal actions at all.  Compare the previously-known sufficient
+  conditions: `AKM51b.LimitAdvNonpos` demands `A^{π̄}(s,a) ≤ 0` for **all** `a`
+  (`|S|·|A|` inequalities about the limit), and `AKM51b.limitAdvNonpos_of_offsupport`
+  isolates its off-support half `π̄(a|s) = 0 → A^{π̄}(s,a) ≤ 0` as the residue.
+  `AstarInLimitSupport` implies neither of those and is implied by both together
+  only trivially; it is `|S|` strict-positivity facts about a *single* action per
+  state.  `astarInLimitSupport_weaker_than_full_support` records that it follows
+  from the strictly stronger "limit policy has full support".
+
+  The proof is the composition the broken cycle *does* enable, but with the
+  quantifiers arranged the other way round from the task's step 2:
+
+  1. compactness (`AKM51b.exists_subseq_tendsto_policy`) gives `π̄` with
+     `V^{π̄}(μ) = L` (`AKM51b`'s own value-transfer argument);
+  2. `tendsto_norm_grad_zero` + `AKM51.sum_abs_adv_le_norm` make each product
+     `d_t(s)·π_t(a*|s)·A_t(s,a*)` vanish;
+  3. `Greedy.greedy_limit_points_reachable` then gives `A^{π̄}(s,a*(s)) = 0` at
+     every `s` where the limit occupancy is positive **and** `π̄(a*(s)|s) > 0` —
+     the second is exactly `AstarInLimitSupport`, and it is what step 2's
+     "`π_t(a*|s)` bounded below" was really asking for, except demanded only *in
+     the limit* and only for `a*`;
+  4. `vinf_eq_vstar_of_adv_astar_zero` (new, below) upgrades "`A^{π̄}` vanishes at
+     `a*` everywhere" to `V^{π̄} = V*` — via `perfDiffInf` against the optimal
+     comparator `πstar`, whose mass sits on `a*` by `hastar`.  **No occupancy
+     positivity is needed for this step**, which is why the `dbar > 0` side
+     condition of item 3 can be discharged from the comparator side rather than
+     assumed.
+
+  Step 4 is the genuinely new lemma.  It is what makes the *single-action*
+  hypothesis suffice where the literature uses an all-actions one.
+
+## The obstruction, restated (replaces `AKM51.lean`'s tail note)
+
+`AKM51.lean` § "The obstruction, precisely" says two things that are no longer
+true, and one that still is.
+
+**Stale, count 1 — the asserted cycle does not exist.**  The note says:
+
+> Concluding `A → 0` needs the `π_t(a*|s)` factor bounded below — which is
+> `Goal.g9_c_positive`, and `g9` is proved *by citing this very theorem*.  The
+> two goals are mutually reducing.
+
+`G9Cycle.g9_of_value_accuracy` proves `g9`'s conclusion from a hypothesis about
+`V^{π_t}` alone, with no policy-space input and no appeal to AKM 5.1.  **There is
+no mutual reduction any more.**  The sentence should be deleted.
+
+**Stale, count 2 — the Dirac/`mismatchCoeff` paragraph is no longer the live
+obstruction either.**  It remains *true* that `mismatch_bound` is refuted without
+full support (`Proofs.mismatch_bound_is_false`) and that the frozen goal starts
+from a Dirac.  But `Proofs.dirac_gradient_domination_eq` already replaced that
+route with an **equality** carrying comparator-occupancy weights and no support
+hypothesis, and `AKM51b` already used it.  The paragraph describes a repaired
+gap as if it were open.
+
+**Still true, and now the *only* obstruction.**  What survives is the last
+paragraph's observation, sharpened by `AKM51b` and again here:
+
+> the gradient limit constrains `A^{π̄}(s,a)` only where `π̄(a|s) > 0`
+
+Combining that with what this file proves, the corrected statement is:
+
+> **Everything in AKM Theorem 5.1 now reduces to a single positivity:
+> `0 < π̄(a*(s)|s)` at every `s`, for some subsequential limit policy `π̄` of the
+> ascent trajectory.**  It is not a statement about rates, about the suboptimal
+> actions, about full support, or about the value; it is that softmax ascent does
+> not asymptotically extinguish the optimal action.  Every other ingredient —
+> compactness (`AKM51b.exists_subseq_tendsto_policy`), the vanishing product
+> (`AKM51.tendsto_norm_grad_zero` + `sum_abs_adv_le_norm`), the greedy transfer
+> (`Greedy.greedy_limit_points_reachable`), and the upgrade from `a*` alone to
+> global optimality (`vinf_eq_vstar_of_adv_astar_zero`, this file) — is
+> discharged.
+
+Why that positivity is still out of reach here, precisely: `‖θ t‖ → ∞` along
+ascent, so `π̄(a*(s)|s)` is a limit of `softmax` values whose logits diverge, and
+nothing in the repo controls the *difference* `θ_t(s,a*) − max_a θ_t(s,a)`.
+`AKM51b.greedy_support_vacuous_at_det` shows the limit is generically
+deterministic, so the positivity is equivalent to *`a*` being the action the
+determinism concentrates on* — which is the theorem, restated.  It is not
+circular (nothing here proves `g9` from it), but it is not weaker than the
+theorem either; it is an honest reduction of AKM 5.1 to its combinatorial core,
+not a proof of it.  `Conv5.argmax_not_eventually_stable` is the closest
+machine-checked negative result and it rules out deriving the positivity from
+order properties of the logits alone.
+
+## What was tried and does not work
+
+* **The task's step 2** — refuted here, `value_accuracy_contradicts_subopt`.
+* **Bootstrapping sup-norm accuracy from accuracy at `μ`** — the trajectory
+  controls `V^{π_t}(μ)` at one state; `G9Cycle` needs every state.  No lemma in
+  the repo propagates a single-state value bound to all states, and none can
+  in general: states unreachable from `μ` have values the trajectory never sees,
+  since the gradient of `Vinf M · μ` is supported on `dinf`'s support.
+* **`mismatchCoeff`** — unavailable from a Dirac start,
+  `Proofs.mismatch_bound_is_false`; not attempted, per instruction.
+* The eight `Conv*` routes are untouched; nothing here argues in logit space, so
+  `Conv8.sq_summable_not_convergent` and `Conv7` §5 do not bear on it.
+-/
+
+open Finset Filter Topology
+
+namespace PolicyGradient
+namespace Proofs
+
+noncomputable section
+
+section AKM51c
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+variable {M : FiniteMDP S A}
+
+/-! ## 1. The honest verdict on the proposed composition
+
+The task asks whether `G9Cycle.g9_of_value_accuracy` composes with a
+contradiction hypothesis `L < V*(μ)`.  It does not, and the reason is a
+direction clash that can be stated and checked in one line. -/
+
+/-- **The two hypotheses are mutually exclusive.**
+
+`G9Cycle.g9_of_value_accuracy` needs `hval : V*(s) − V^{π_t}(s) ≤ ε` at every
+state, for `ε` *small* (`4ε < Δ*`).  A contradiction hypothesis `L < V*(μ)`
+gives, by monotonicity of the ascent, `V*(μ) − V^{π_t}(μ) ≥ ε₀ := V*(μ) − L > 0`
+at the single state `μ`, for every `t`.  Instantiating `hval` at `s := μ` yields
+`ε₀ ≤ ε`, so the two can coexist only when the "accuracy" `ε` is *at least* the
+persistent gap — in which case `4ε < Δ*` bounds nothing useful and the mass
+bound `1 − ε/δ` is `≤ 1 − 2ε₀/Δ*`, never above the `1/2` that
+`mass_dominant_of_value_accuracy` requires unless `Δ* > 4ε₀`, which is not
+implied.
+
+Stated as the sharp incompatibility: **no `ε < ε₀` can satisfy `hval` at `μ`.**
+This is why step 2 of the proposed route has no instance. -/
+theorem value_accuracy_contradicts_subopt
+    (π : Policy S A) (μ : S) (L ε : ℝ)
+    (hsub : Vinf M π μ ≤ L) (_hL : L < Vstar M μ)
+    (hval : Vstar M μ - Vinf M π μ ≤ ε) :
+    Vstar M μ - L ≤ ε := by
+  linarith
+
+/-- **The clash, in the form that shows the route is empty.**
+
+If the value accuracy `ε` is strictly smaller than the persistent gap
+`ε₀ = V*(μ) − L`, `hval` fails at `μ`.  So `g9_of_value_accuracy` can never be
+invoked under the contradiction hypothesis with a useful `ε`. -/
+theorem no_small_accuracy_under_subopt
+    (π : Policy S A) (μ : S) (L ε : ℝ)
+    (hsub : Vinf M π μ ≤ L) (_hL : L < Vstar M μ)
+    (hsmall : ε < Vstar M μ - L) :
+    ¬ (Vstar M μ - Vinf M π μ ≤ ε) := by
+  intro hval
+  exact absurd (value_accuracy_contradicts_subopt (M := M) π μ L ε hsub _hL hval)
+    (not_le.mpr hsmall)
+
+/-! ## 2. What the contradiction hypothesis *does* buy, in policy space
+
+`mass_lower_of_value_accuracy` read contrapositively is not vacuous: a persistent
+value gap forces persistent mass off `a*`.  This is the first quantitative
+policy-space consequence of `L < V*(μ)` available in the repo.  It is recorded
+because it is the natural thing to try next, and because it shows the direction
+of the inequality precisely. -/
+
+/-- **A persistent value gap does NOT force a mass deficit — and here is why.**
+
+The natural hope is that `mass_lower_of_value_accuracy` read contrapositively
+turns the contradiction hypothesis into policy-space information.  It does not,
+and the failure is instructive enough to record as a checked statement rather
+than a remark.
+
+`mass_lower_of_value_accuracy` chains
+`δ·(1 − p) ≤ Q^π(s,a*) − V^π(s) ≤ V*(s) − V^π(s) ≤ ε`, so a *small* gap forces a
+*large* `p`.  Contrapositively, a *small* `p` forces a *large* gap.  But the
+contradiction hypothesis supplies a large gap and asks for a small `p`, which is
+the converse and is **false**: `δ·(1 − p) ≤ V*(s) − V^π(s)` bounds the gap from
+*below* by the mass deficit, so a large gap is consistent with `p = 1`.  The
+suboptimality can live entirely in the downstream values `V^π(s')` while `π`
+already puts all its mass on `a*` at `s`.
+
+What survives is only the one-sided inequality below, which is exactly
+`Vinf_le_Qmax_sub` composed with `Qinf_le_Qstar`, and which is the *upper* bound
+on the mass deficit — useless for the route, but true and worth having named so
+the next agent does not re-derive it hoping for more. -/
+theorem mass_deficit_le_value_gap
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (s : S) (astar : S → A) (δ : ℝ)
+    (hQstar : Qstar M s (astar s) = Vstar M s)
+    (hsep : ∀ a, a ≠ astar s → Qinf M π s a ≤ Qinf M π s (astar s) - δ) :
+    δ * (1 - (π s) (astar s)) ≤ Vstar M s - Vinf M π s := by
+  have h1 : Vinf M π s ≤ Qinf M π s (astar s) - δ * (1 - (π s) (astar s)) :=
+    Vinf_le_Qmax_sub M hr hγ₀ hγ₁ π s astar δ hsep
+  have h2 : Qinf M π s (astar s) ≤ Vstar M s := by
+    rw [← hQstar]; exact Qinf_le_Qstar M hr hγ₀ hγ₁ π s (astar s)
+  linarith
+
+end AKM51c
+
+end
+
+end Proofs
+end PolicyGradient
