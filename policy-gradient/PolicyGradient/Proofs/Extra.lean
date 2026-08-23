@@ -47,6 +47,7 @@ import PolicyGradient.Proofs.Soft
 import PolicyGradient.Proofs.VecRate
 import PolicyGradient.Proofs.VecStep
 import PolicyGradient.Proofs.TRPO
+import PolicyGradient.Proofs.Ent5
 
 /-!
 # Proofs/Extra.lean — additional proof modules
