@@ -1,0 +1,235 @@
+
+/-! ## Non-vacuity: the maximal coupling
+
+Definition 1 is only worth anything if it is satisfiable. The paper says so
+itself, at the very end of the Appendix-A proof:
+
+VERBATIM, Schulman et al. (arXiv:1502.05477v5), after eq. (45):
+
+> Last, to replace `α` by the total variation divergence, we need to use the
+> correspondence between TV divergence and coupled random variables:
+>
+> > Suppose `p_X` and `p_Y` are distributions with `D_TV(p_X ‖ p_Y) = α`. Then
+> > there exists a joint distribution `(X, Y)` whose marginals are `p_X`, `p_Y`,
+> > for which `X = Y` with probability `1 − α`.
+>
+> See (Levin et al., 2009), Proposition 4.7.
+>
+> It follows that if we have two policies `π` and `π̃` such that
+> `max_s D_TV(π(·|s) ‖ π̃(·|s)) ≤ α`, then we can define an α-coupled policy
+> pair `(π, π̃)` with appropriate marginals.
+
+That is what is constructed here, from scratch: the **maximal coupling**. Write
+`m(a) = min(p(a), q(a))`, `Z = ∑_a m(a)` and `D = 1 − Z`. Then
+
+```
+J(a,b) = m(a)                              if a = b
+J(a,b) = (p(a) − m(a))·(q(b) − m(b)) / D   if a ≠ b
+```
+
+The diagonal carries the shared mass; the off-diagonal is the independent
+product of the two normalized *excess* masses. `D = 0` is not a special case in
+Lean — `x / 0 = 0` — and there `p = q` so the off-diagonal should indeed vanish.
+-/
+
+section MaximalCoupling
+
+variable [DecidableEq A]
+
+/-- The pointwise minimum of two distributions — the shared mass. -/
+noncomputable def sharedMass (p q : Dist A) (a : A) : ℝ := min (p a) (q a)
+
+/-- The total shared mass `Z = ∑_a min(p(a), q(a))`. -/
+noncomputable def sharedTotal (p q : Dist A) : ℝ := ∑ a, sharedMass p q a
+
+/-- The total variation distance between two `Dist A`s, in the same
+`(1/2)·ℓ¹` normalization as `tvAt`. -/
+noncomputable def tvDist (p q : Dist A) : ℝ := (1 / 2) * ∑ a, |p a - q a|
+
+/-- `min x y = (x + y - |x - y|)/2`. -/
+theorem min_eq_half (x y : ℝ) : min x y = (x + y - |x - y|) / 2 := by
+  rcases le_total x y with h | h
+  · rw [min_eq_left h, abs_of_nonpos (by linarith)]; ring
+  · rw [min_eq_right h, abs_of_nonneg (by linarith)]; ring
+
+/-- `Z = 1 − D_TV(p, q)`: the shared mass is one minus the TV distance. -/
+theorem sharedTotal_eq (p q : Dist A) : sharedTotal p q = 1 - tvDist p q := by
+  unfold sharedTotal sharedMass tvDist
+  rw [Finset.sum_congr rfl (fun a _ => min_eq_half (p a) (q a))]
+  rw [Finset.sum_div] at *
+  have : ∑ a, (p a + q a - |p a - q a|) / 2
+      = ((∑ a, p a) + (∑ a, q a) - ∑ a, |p a - q a|) / 2 := by
+    rw [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib, Finset.sum_div]
+  rw [this, p.sum_eq_one, q.sum_eq_one]
+  ring
+
+/-- The excess of `p` over the shared mass sums to the TV distance. -/
+theorem excess_sum (p q : Dist A) :
+    ∑ a, (p a - sharedMass p q a) = tvDist p q := by
+  rw [Finset.sum_sub_distrib, p.sum_eq_one, ← sharedTotal, sharedTotal_eq]
+  ring
+
+/-- Same for `q`. -/
+theorem excess_sum' (p q : Dist A) :
+    ∑ b, (q b - sharedMass p q b) = tvDist p q := by
+  have h : ∀ b, sharedMass p q b = sharedMass q p b := fun b => min_comm _ _
+  rw [Finset.sum_congr rfl (fun b _ => by rw [h b]), Finset.sum_sub_distrib,
+    q.sum_eq_one, ← sharedTotal, sharedTotal_eq]
+  have : tvDist q p = tvDist p q := by
+    unfold tvDist; rw [Finset.sum_congr rfl (fun a _ => abs_sub_comm (q a) (p a))]
+  rw [this]; ring
+
+theorem excess_nonneg (p q : Dist A) (a : A) : 0 ≤ p a - sharedMass p q a := by
+  unfold sharedMass; simp [min_le_left]
+
+theorem excess_nonneg' (p q : Dist A) (b : A) : 0 ≤ q b - sharedMass p q b := by
+  unfold sharedMass; simp [min_le_right]
+
+theorem tvDist_nonneg (p q : Dist A) : 0 ≤ tvDist p q := by
+  unfold tvDist; positivity
+
+theorem sharedMass_nonneg (p q : Dist A) (a : A) : 0 ≤ sharedMass p q a :=
+  le_min (p.nonneg a) (q.nonneg a)
+
+/-- The maximal-coupling kernel, as a bare function on `A × A`. -/
+noncomputable def maxCplFn (p q : Dist A) (x : A × A) : ℝ :=
+  if x.1 = x.2 then sharedMass p q x.1
+  else (p x.1 - sharedMass p q x.1) * (q x.2 - sharedMass p q x.2) / tvDist p q
+
+theorem maxCplFn_nonneg (p q : Dist A) (x : A × A) : 0 ≤ maxCplFn p q x := by
+  unfold maxCplFn
+  split
+  · exact sharedMass_nonneg p q x.1
+  · exact div_nonneg (mul_nonneg (excess_nonneg p q x.1) (excess_nonneg' p q x.2))
+      (tvDist_nonneg p q)
+
+/-- The first marginal of the maximal-coupling kernel is `p`. -/
+theorem maxCplFn_marg_fst (p q : Dist A) (a : A) :
+    ∑ b, maxCplFn p q (a, b) = p a := by
+  have hsplit : ∑ b, maxCplFn p q (a, b)
+      = maxCplFn p q (a, a) + ∑ b ∈ univ.erase a, maxCplFn p q (a, b) := by
+    rw [← Finset.add_sum_erase _ _ (mem_univ a)]
+  rw [hsplit]
+  have hdiag : maxCplFn p q (a, a) = sharedMass p q a := by unfold maxCplFn; simp
+  have hoff : ∀ b ∈ univ.erase a, maxCplFn p q (a, b)
+      = (p a - sharedMass p q a) * ((q b - sharedMass p q b) / tvDist p q) := by
+    intro b hb
+    have hne : a ≠ b := (Finset.ne_of_mem_erase hb).symm
+    unfold maxCplFn
+    simp only [hne, if_false]
+    ring
+  rw [hdiag, Finset.sum_congr rfl hoff, ← Finset.mul_sum]
+  rcases eq_or_lt_of_le (tvDist_nonneg p q) with hz | hpos
+  · -- TV = 0: p = q pointwise, the excess vanishes
+    have hexc : p a - sharedMass p q a = 0 := by
+      have hs : ∑ x, (p x - sharedMass p q x) = 0 := by rw [excess_sum, ← hz]
+      exact le_antisymm
+        (Finset.sum_eq_zero_iff_of_nonneg (fun x _ => excess_nonneg p q x) |>.mp hs a
+          (mem_univ a) |>.le)
+        (excess_nonneg p q a)
+    rw [hexc]
+    have : sharedMass p q a = p a := by linarith [excess_nonneg p q a]
+    rw [this]; ring
+  · -- TV > 0
+    have hsum : ∑ b ∈ univ.erase a, (q b - sharedMass p q b) / tvDist p q
+        = (tvDist p q - (q a - sharedMass p q a)) / tvDist p q := by
+      rw [← Finset.sum_div]
+      congr 1
+      have := excess_sum' p q
+      rw [← Finset.add_sum_erase _ _ (mem_univ a)] at this
+      linarith
+    rw [hsum]
+    have hqa : q a - sharedMass p q a = 0 ∨ p a - sharedMass p q a = 0 := by
+      unfold sharedMass
+      rcases le_total (p a) (q a) with h | h
+      · right; rw [min_eq_left h]; ring
+      · left; rw [min_eq_right h]; ring
+    rcases hqa with h | h
+    · rw [h, sub_zero, div_self (ne_of_gt hpos)]; ring
+    · rw [h]
+      have : sharedMass p q a = p a := by linarith
+      rw [this]; ring
+
+/-- The second marginal of the maximal-coupling kernel is `q`. -/
+theorem maxCplFn_marg_snd (p q : Dist A) (b : A) :
+    ∑ a, maxCplFn p q (a, b) = q b := by
+  have hsplit : ∑ a, maxCplFn p q (a, b)
+      = maxCplFn p q (b, b) + ∑ a ∈ univ.erase b, maxCplFn p q (a, b) := by
+    rw [← Finset.add_sum_erase _ _ (mem_univ b)]
+  rw [hsplit]
+  have hdiag : maxCplFn p q (b, b) = sharedMass p q b := by unfold maxCplFn; simp
+  have hoff : ∀ a ∈ univ.erase b, maxCplFn p q (a, b)
+      = ((p a - sharedMass p q a) / tvDist p q) * (q b - sharedMass p q b) := by
+    intro a ha
+    have hne : a ≠ b := Finset.ne_of_mem_erase ha
+    unfold maxCplFn
+    simp only [hne, if_false]
+    ring
+  rw [hdiag, Finset.sum_congr rfl hoff, ← Finset.sum_mul]
+  rcases eq_or_lt_of_le (tvDist_nonneg p q) with hz | hpos
+  · have hexc : q b - sharedMass p q b = 0 := by
+      have hs : ∑ x, (q x - sharedMass p q x) = 0 := by rw [excess_sum', ← hz]
+      exact le_antisymm
+        (Finset.sum_eq_zero_iff_of_nonneg (fun x _ => excess_nonneg' p q x) |>.mp hs b
+          (mem_univ b) |>.le)
+        (excess_nonneg' p q b)
+    rw [hexc]
+    have : sharedMass p q b = q b := by linarith [excess_nonneg' p q b]
+    rw [this]; ring
+  · have hsum : ∑ a ∈ univ.erase b, (p a - sharedMass p q a) / tvDist p q
+        = (tvDist p q - (p b - sharedMass p q b)) / tvDist p q := by
+      rw [← Finset.sum_div]
+      congr 1
+      have := excess_sum p q
+      rw [← Finset.add_sum_erase _ _ (mem_univ b)] at this
+      linarith
+    rw [hsum]
+    have hqb : p b - sharedMass p q b = 0 ∨ q b - sharedMass p q b = 0 := by
+      unfold sharedMass
+      rcases le_total (p b) (q b) with h | h
+      · left; rw [min_eq_left h]; ring
+      · right; rw [min_eq_right h]; ring
+    rcases hqb with h | h
+    · rw [h, sub_zero, div_self (ne_of_gt hpos)]; ring
+    · rw [h]
+      have : sharedMass p q b = q b := by linarith
+      rw [this]; ring
+
+/-- The maximal coupling as a genuine `Dist (A × A)`. -/
+noncomputable def maxCpl (p q : Dist A) : Dist (A × A) where
+  prob := maxCplFn p q
+  nonneg := maxCplFn_nonneg p q
+  sum_eq_one := by
+    rw [← Fintype.sum_prod_type]
+    rw [Finset.sum_congr rfl (fun a _ => maxCplFn_marg_fst p q a)]
+    exact p.sum_eq_one
+
+/-- **The maximal-coupling identity.** The off-diagonal mass of `maxCpl p q` is
+exactly `D_TV(p, q)`; equivalently `P(a = ã) = 1 − D_TV(p, q)`.
+
+This is the quantitative half of Levin–Peres–Wilmer Prop. 4.7 that TRPO cites:
+the coupling not only exists, it *attains* the TV distance. -/
+theorem maxCpl_disagree (p q : Dist A) :
+    ∑ x ∈ univ.filter (fun x : A × A => x.1 ≠ x.2), maxCpl p q x = tvDist p q := by
+  have htot : (∑ x ∈ univ.filter (fun x : A × A => x.1 = x.2), maxCpl p q x)
+      + ∑ x ∈ univ.filter (fun x : A × A => x.1 ≠ x.2), maxCpl p q x = 1 := by
+    rw [Finset.sum_filter_add_sum_filter_not univ (fun x : A × A => x.1 = x.2)]
+    exact (maxCpl p q).sum_eq_one
+  have hdiag : ∑ x ∈ univ.filter (fun x : A × A => x.1 = x.2), maxCpl p q x
+      = sharedTotal p q := by
+    have hbij : (univ.filter (fun x : A × A => x.1 = x.2))
+        = univ.image (fun a : A => (a, a)) := by
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+      constructor
+      · intro h; exact ⟨x.1, mem_univ _, by rw [← h]⟩
+      · rintro ⟨a, -, rfl⟩; rfl
+    rw [hbij, Finset.sum_image (by rintro a - b - h; exact congrArg Prod.fst h)]
+    unfold sharedTotal
+    refine Finset.sum_congr rfl fun a _ => ?_
+    show maxCplFn p q (a, a) = sharedMass p q a
+    unfold maxCplFn; simp
+  rw [hdiag, sharedTotal_eq] at htot
+  linarith
+
+end MaximalCoupling
