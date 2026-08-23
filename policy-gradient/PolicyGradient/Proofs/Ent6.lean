@@ -10,7 +10,92 @@ import PolicyGradient.Proofs.VecRate
 
 `Ent5.soft_lojasiewicz` (Mei's Lemma 15) takes a hypothesis
 `(c : ℝ) (hc : ∀ s a, c ≤ (F.toPolicy θ s) a) (hc0 : 0 ≤ c)` — a **uniform**
-lower bound on every action's probability. This file supplies such a `c`.
+lower bound on every action's probability, at every state. This file supplies
+such a `c`, twice: once for the soft-optimal policy `π*_τ`, and once, uniformly
+in `t`, along the entropy-regularized ascent trajectory (Mei's Lemma 16). It
+then assembles Theorem 6 as far as the repo's constants allow.
+
+## Contents
+
+1. **`softmax_ge_of_range`** — a softmax over logits of range `≤ R` has every
+   coordinate `≥ e^{−R}/|A|`. Self-contained.
+2. **`softOptimalPolicy_ge`** — the explicit floor for `π*_τ`:
+   `π*_τ(a|s) ≥ exp(−2(1 + γB)/τ)/|A|`, `B = (1 + τ(|A|−1))/(1−γ)`.
+3. **`soft_c_positive`** — **Mei's Lemma 16**: `∃ c > 0, ∀ t s a, c ≤ π_{θ_t}(a|s)`
+   along ascent at *any* step size `η ≥ 0`.
+4. **`GJsoft_lipschitz`** — the entropy-regularized objective's gradient map is
+   `softBeta = (8 + τ(2 + 1/e + 17 log A))/(1−γ)³`-Lipschitz.
+5. **`vec_ascent_step_gain'` / `vec_geo_step` / `geo_decay_exp`** — the geometric
+   rate spine, which `VecRate` does not have (it has only the `O(1/T)` one).
+6. **`soft_geometric_rate_mu`** and **`mei_theorem6_of_step`** — Theorem 6.
+
+## Lemma 16: the proof here is NOT Mei's
+
+Mei's Eqs. (541)–(568) argue by contradiction through a *limit* policy: they
+write "Suppose `π_{θ_t}(a|s) → π_{θ_∞}(a|s)`" and analyse `A₀(s)`, `A₊(s)`.
+That convergence is **asserted, not proved** — the iterates live in an unbounded
+`ℝ^{S×A}` and nothing in the paper rules out non-convergence — so the argument
+is not formalizable as written.
+
+What is proved here instead is a **direct barrier argument** with an explicit
+`c`, no limit and no contradiction, resting on two structural facts:
+
+* the logits at a state have an **invariant sum** (Lemma 10 plus
+  `sum_advSoft_self`, i.e. Mei's Eqs. 558–560), so centring them
+  (`centLogit`) is legitimate and the centred coordinates move by exactly the
+  gradient increments;
+* a coordinate whose probability has fallen below `exp(−Kadv/τ)` has
+  **non-negative** gradient (Mei's Eqs. 548–551, used without a limit), and one
+  step's displacement is bounded **uniformly** because `π·|Ã| ≤ Kadv + τ/e`
+  (`neg_mul_log_le_inv_e` absorbs the `τ log π` blow-up).
+
+An induction then floors every centred logit, and the invariant sum converts
+that floor into a ceiling on the largest, hence into the probability floor
+`exp(|A|·L)/|A|`.
+
+## Theorem 6: what is closed, and what is NOT
+
+`soft_geometric_rate_mu` proves the substance — geometric convergence of
+`Ṽ*_τ(μ) − Ṽ^{π_{θ_t}}(μ)` with an explicit rate constant — from Lemma 15,
+Lemma 16, Lemma 14 + AKM E.4 and Lemma 18. `mei_theorem6_of_step` delivers the
+frozen conclusion verbatim. **Both carry side conditions that `Goal.mei_theorem6`
+does not**, and neither is removable from this repo's current inputs:
+
+**(A) The pinned step size is inadmissible for this repo's Lemma 14 constant.**
+The ascent lemma needs `η ≤ 1/β`. Mei pins
+`η = (1−γ)³/(8 + τ(4 + 8 log A)) = 1/β_paper`. Here
+`β_ours = (8 + τ(2 + 1/e + 17 log A))/(1−γ)³ > β_paper` as soon as
+`9 log A > 2 − 1/e ≈ 1.632`, i.e. for **every `|A| ≥ 2`**. So `η > 1/β_ours` and
+the ascent lemma does not fire. Even the weaker "any improvement" range
+`η < 2/β_ours` fails once `τ·log A > 8 + 5.63 τ`. This is the *inherited* `Ent2`
+slack (`entL`'s `5 log A` vs Mei Eq. (469) `3(1 + log A)`, plus the `12 log A`
+fixed-point slack in `DWH_lipschitz`) — reported, not adjusted, per the brief.
+`hηβ : η ≤ 1 / softBeta A τ M.γ` is exactly the missing side condition.
+
+**(B) `|r| ≤ 1` is weaker than Mei's `r ∈ [0,1]`, and the frozen prefactor does
+not cover the `t = 1` gap for small `γ`.** Mei's Eq. (552) uses `r(s,a₀) ≥ 0` to
+get `Q̃ ≥ 0` and hence `Ṽ ≥ 0`; the frozen statement only assumes `|r| ≤ 1`, so
+`Ṽ^{π_{θ_1}}(μ) ≥ −1/(1−γ)` is the best available and the `t = 1` gap is at most
+`(2 + τ log A)/(1−γ)`. The frozen right-hand side at `t = 1` is
+`‖1/μ‖_∞·(1 + τ log A)/(1−γ)²`, and `(2 + x)(1−γ) ≤ 1 + x` holds **iff**
+`γ ≥ (1 + x)/(2 + x)` — in particular for all `x ≥ 0` when `γ ≥ 1/2`, and for no
+`x` when `γ < 1/2`. Hence `hγhalf : 1/2 ≤ M.γ`.
+
+(B) is not merely a proof artefact: the frozen statement is **false** at small
+`γ`. Take `|S| = 1`, `|A| = 2`, `γ = 0`, `τ = 1`, `r = (1, −1)`, `μ = ρ` the
+Dirac (so `‖1/μ‖_∞ = 1`), and `θ_0 = (−N, 0)` for large `N`. Then
+`Ṽ*_τ = log(e + e^{−1}) ≈ 1.127`, the gradient at `θ_0` is `O(e^{−N})` so
+`π_{θ_1} ≈ (0,1)` and `Ṽ^{π_{θ_1}} ≈ −1`, giving a `t = 1` left-hand side
+`≈ 2.127` against a right-hand side `1 + log 2 ≈ 1.693`. A machine-checked
+refutation would need `VsoftDisc`/`VsoftStarDisc` evaluated on that MDP plus the
+gradient at `θ_0`; it is **not** carried out here — the claim is stated as an
+analysis, not as a theorem.
+
+**Consequence for `Goal.mei_theorem6`: it is NOT closed by this file.**
+`mei_theorem6_of_step` is argument-for-argument the frozen statement plus
+`hγhalf` and (`η`, `hη`, `hηβ`) in place of the pinned step size. Removing
+`hηβ` needs Lemma 14 tightened to Mei's `8 log A`; removing `hγhalf` needs the
+frozen statement to assume `0 ≤ r ≤ 1`, or a weaker prefactor.
 -/
 
 open Finset
@@ -1122,5 +1207,135 @@ theorem mei_theorem6_of_step (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
     _ = invMuSup μ * ((1 + τ * Real.log (Fintype.card A)) / (1 - M.γ) ^ 2)
           * Real.exp (-C * ((t : ℝ) - 1)) := by ring
 end Theorem6
+
+/-! ## 7. Type match
+
+Each main result is restated here **with its own binders, written out fresh**,
+and inhabited by the proof term above. A statement that had been reshaped,
+weakened, or had a binder quietly dropped would fail to elaborate. -/
+
+section TypeMatch
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-- A softmax over logits of range `≤ R` has every coordinate `≥ e^{−R}/|A|`. -/
+example : ∀ (w : A → ℝ) (R : ℝ), (∀ a a', w a - w a' ≤ R) → ∀ a : A,
+    Real.exp (-R) / (Fintype.card A : ℝ) ≤ (softmax w) a :=
+  fun w R hR a => softmax_ge_of_range w R hR a
+
+/-- **TARGET 1.** The soft-optimal policy has an explicit positive floor. -/
+example : ∀ (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ),
+    (∀ s a, |M.r s a| ≤ 1) → ∀ (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A),
+    Real.exp (-(2 * (1 + M.γ * softValBound A τ M.γ) / τ)) / (Fintype.card A : ℝ)
+      ≤ (softOptimalPolicy M τ hτ hγ₀ hγ₁ s) a :=
+  fun M τ hτ hr hγ₀ hγ₁ s a => softOptimalPolicy_ge M τ hτ hr hγ₀ hγ₁ s a
+
+/-- …and that floor is strictly positive. -/
+example : ∀ (M : FiniteMDP S A) (τ : ℝ),
+    0 < Real.exp (-(2 * (1 + M.γ * softValBound A τ M.γ) / τ))
+          / (Fintype.card A : ℝ) :=
+  fun M τ => softOptimalPolicy_floor_pos (S := S) M τ
+
+/-- The abstract barrier lemma: centred logits stay above `L`. -/
+example : ∀ (u : ℕ → A → ℝ) (g : ℕ → A → ℝ) (δ lε L : ℝ),
+    (∀ t a, u (t + 1) a = u t a + g t a) →
+    (∀ t, ∑ a, g t a = 0) →
+    (∀ t a, |g t a| ≤ δ) →
+    (∀ t a, (softmax (u t)) a ≤ Real.exp lε → 0 ≤ g t a) →
+    (∀ a, L ≤ centLogit (u 0) a) → L ≤ lε - δ →
+    ∀ t a, L ≤ centLogit (u t) a :=
+  fun u g δ lε L hu hg0 hgδ hbar hL1 hL2 => centLogit_ge_of_barrier u g δ lε L
+    hu hg0 hgδ hbar hL1 hL2
+
+/-- **TARGET 2 — Mei's Lemma 16.** `c := inf_{t} min_{s,a} π_{θ_t}(a|s) > 0`. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    ∀ (τ : ℝ), 0 < τ → (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (μ : Dist S) (η : ℝ), 0 ≤ η → ∀ (θ : ℕ → E S A),
+    (∀ t, θ (t + 1)
+      = θ t + η • gradient (fun w => VsoftDist M (F.toPolicy w) τ μ) (θ t)) →
+    ∃ c : ℝ, 0 < c ∧ ∀ t s a, c ≤ (F.toPolicy (θ t) s) a :=
+  fun M F hF τ hτ hr hγ₀ hγ₁ μ η hη θ hstep =>
+    soft_c_positive M F hF τ hτ hr hγ₀ hγ₁ μ η hη θ hstep
+
+/-- The entropy-regularized objective is `softBeta`-smooth. -/
+example : ∀ (M : FiniteMDP S A) (τ : ℝ), 0 ≤ τ →
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (μ : Dist S) (θ₁ θ₂ : E S A),
+    ‖GJsoft M τ μ θ₁ - GJsoft M τ μ θ₂‖ ≤ softBeta A τ M.γ * ‖θ₁ - θ₂‖ :=
+  fun M τ hτ hr hγ₀ hγ₁ μ θ₁ θ₂ => GJsoft_lipschitz M τ hτ hr hγ₀ hγ₁ μ θ₁ θ₂
+
+/-- **TARGET 3a — the geometric rate at `μ`**, conditional on `η ≤ 1/β`. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (τ : ℝ), 0 < τ → ∀ (μ : Dist S), (∀ s, 0 < μ s) →
+    ∀ (η : ℝ), 0 < η → η ≤ 1 / softBeta A τ M.γ →
+    ∀ (θ : ℕ → E S A),
+    (∀ t, θ (t + 1)
+      = θ t + η • gradient (fun w => ∑ s, μ s * VsoftDisc M (F.toPolicy w) τ s) (θ t)) →
+    ∃ C : ℝ, 0 < C ∧ ∀ t : ℕ, 1 ≤ t →
+      (∑ s, μ s * VsoftStarDisc M τ s)
+          - (∑ s, μ s * VsoftDisc M (F.toPolicy (θ t)) τ s)
+        ≤ Real.exp (-C * ((t : ℝ) - 1))
+            * ((∑ s, μ s * VsoftStarDisc M τ s)
+                - ∑ s, μ s * VsoftDisc M (F.toPolicy (θ 1)) τ s) :=
+  fun M F hF hr hγ₀ hγ₁ τ hτ μ hμ η hη hηβ θ hstep =>
+    soft_geometric_rate_mu M F hF hr hγ₀ hγ₁ τ hτ μ hμ η hη hηβ θ hstep
+
+/-- **TARGET 3b — `Goal.mei_theorem6`'s conclusion**, under `hγhalf` and `hηβ`.
+
+Compare `Goal.mei_theorem6`: identical except that `η` is free here with
+`0 < η` and `η ≤ 1/softBeta` in place of the pinned
+`(1−γ)³/(8 + τ(4 + 8 log A))`, and `1/2 ≤ M.γ` is assumed. See the module
+docstring for why neither can be dropped from this repo's inputs. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 → (1:ℝ)/2 ≤ M.γ →
+    ∀ (τ : ℝ), 0 < τ →
+    ∀ (μ : Dist S), (∀ s, 0 < μ s) → ∀ (ρ : Dist S),
+    ∀ (η : ℝ), 0 < η → η ≤ 1 / softBeta A τ M.γ →
+    ∀ (θ : ℕ → E S A),
+    (∀ t, θ (t + 1)
+      = θ t + η • gradient (fun w => ∑ s, μ s * VsoftDisc M (F.toPolicy w) τ s) (θ t)) →
+    ∃ C : ℝ, 0 < C ∧ ∀ t : ℕ, 1 ≤ t →
+      (∑ s, ρ s * VsoftStarDisc M τ s)
+          - (∑ s, ρ s * VsoftDisc M (F.toPolicy (θ t)) τ s)
+        ≤ invMuSup μ * ((1 + τ * Real.log (Fintype.card A)) / (1 - M.γ) ^ 2)
+            * Real.exp (-C * (t - 1)) :=
+  fun M F hF hr hγ₀ hγ₁ hγhalf τ hτ μ hμ ρ η hη hηβ θ hstep =>
+    mei_theorem6_of_step M F hF hr hγ₀ hγ₁ hγhalf τ hτ μ hμ ρ η hη hηβ θ hstep
+
+end TypeMatch
+
+#print axioms softmax_ge_of_range
+#print axioms softOptimalPolicy_ge
+#print axioms softOptimalPolicy_floor_pos
+#print axioms abs_QsoftOpt_le
+#print axioms advSoft_ge
+#print axioms abs_pi_advSoft_le
+#print axioms sum_centLogit
+#print axioms softmax_centLogit
+#print axioms softmax_le_exp_centLogit
+#print axioms centLogit_ge_of_barrier
+#print axioms softmax_ge_of_centLogit_ge
+#print axioms grad_coord
+#print axioms gradient_VsoftDist_coord
+#print axioms dinfDist_le_one_div
+#print axioms lemma16_state
+#print axioms soft_c_positive
+#print axioms VsoftDist_split
+#print axioms hasFDerivAt_VsoftDist_split
+#print axioms GJsoft_lipschitz
+#print axioms vec_ascent_step_gain'
+#print axioms vec_geo_step
+#print axioms geo_decay_exp
+#print axioms VsoftStar_sub_le_invMu
+#print axioms dinfDist_le_mul_dinfDist
+#print axioms VsoftDisc_le_logA
+#print axioms VsoftStarDisc_le_logA
+#print axioms soft_geometric_rate_mu
+#print axioms mei_theorem6_of_step
 end Proofs
 end PolicyGradient
