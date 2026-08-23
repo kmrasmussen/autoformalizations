@@ -124,7 +124,6 @@ are untouched. In particular `Conv8.sq_summable_not_convergent` (ℓ² increment
 do not force convergence) still closes the direct route, and nothing here
 depends on it: this file never argues in logit space.
 -/
--/
 
 open Finset Filter Topology
 
