@@ -11,6 +11,7 @@ import PolicyGradient.Proofs.Conv3
 import PolicyGradient.Proofs.Conv5
 import PolicyGradient.Proofs.Conv6
 import PolicyGradient.Proofs.Conv7
+import PolicyGradient.Proofs.Conv8
 import PolicyGradient.Proofs.DgLip
 import PolicyGradient.Proofs.Dirac
 import PolicyGradient.Proofs.Ent2
