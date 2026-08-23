@@ -204,6 +204,165 @@ theorem softOptimalPolicy_pos (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     0 < (softOptimalPolicy M τ hτ hγ₀ hγ₁ s) a :=
   softmax_pos _ a
 
+
+/-! ## 2. `Ṽ^{π*_τ} = Ṽ*_τ = VsoftStarDisc` — the supremum is ATTAINED
+
+This is the fact Lemma 15's right-hand side needs: `Ṽ^{π*_τ}(ρ)` is not merely
+*some* value, it is the optimum `VsoftStarDisc`. Three steps:
+
+* `VsoftOpt_eq_softBackup` — `Ṽ*_τ(s)` is the soft backup of `π*_τ` against
+  `Q̃*_τ(s,·)` (`softBackup_softmax`, i.e. Mei's Eq. 26 read backwards).
+* `VsoftDisc_softOptimalPolicy` — hence `Ṽ*_τ` solves `π*_τ`'s **soft Bellman
+  equation**, and by uniqueness of that fixed point (`eq_zero_of_contraction`)
+  it *is* `Ṽ^{π*_τ}`.
+* `VsoftDisc_le_VsoftOpt` — every policy's soft value is at most `Ṽ*_τ`
+  (`softBackup_le` at each state, then the same contraction), so
+  `VsoftStarDisc = Ṽ*_τ` and the `⨆` is attained at `π*_τ`. -/
+
+/-- `Ṽ*_τ(s) = ∑ₐ π*_τ(a|s)·Q̃*_τ(s,a) + τ·H(π*_τ(·|s))` — Mei's Eq. (26)
+in `softBackup` form. -/
+theorem VsoftOpt_eq_softBackup (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) :
+    VsoftOpt M τ hτ hγ₀ hγ₁ s
+      = softBackup τ (softOptimalPolicy M τ hτ hγ₀ hγ₁ s)
+          (QsoftOpt M τ hτ hγ₀ hγ₁ s) := by
+  rw [softOptimalPolicy, softBackup_softmax τ hτ (QsoftOpt M τ hτ hγ₀ hγ₁ s)]
+  exact VsoftOpt_fixed M τ hτ hγ₀ hγ₁ s
+
+/-- **`Ṽ^{π*_τ} = Ṽ*_τ`.** The soft-optimal policy's own soft value is the fixed
+point of the soft Bellman **optimality** operator — the supremum is attained.
+
+Both sides satisfy `π*_τ`'s soft Bellman equation, whose solution is unique by
+`eq_zero_of_contraction`. -/
+theorem VsoftDisc_softOptimalPolicy (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) :
+    VsoftDisc M (softOptimalPolicy M τ hτ hγ₀ hγ₁) τ s = VsoftOpt M τ hτ hγ₀ hγ₁ s := by
+  set π : Policy S A := softOptimalPolicy M τ hτ hγ₀ hγ₁ with hπ
+  set D : S → ℝ := fun s => VsoftDisc M π τ s - VsoftOpt M τ hτ hγ₀ hγ₁ s with hD
+  have hrec : ∀ s, D s = M.γ * ∑ s', step M π s s' * D s' := by
+    intro s
+    -- `Ṽ^π` satisfies the soft Bellman equation of `π`.
+    have h1 : VsoftDisc M π τ s
+        = (∑ a, (π s) a * M.r s a) + τ * entropy (π s)
+          + M.γ * ∑ s', step M π s s' * VsoftDisc M π τ s' := by
+      have := VsoftDisc_bellman M π τ hτ.le hr hγ₀ hγ₁ s
+      rw [this]; unfold softRbar; ring
+    -- so does `Ṽ*_τ`, by `VsoftOpt_eq_softBackup`.
+    have h2 : VsoftOpt M τ hτ hγ₀ hγ₁ s
+        = (∑ a, (π s) a * M.r s a) + τ * entropy (π s)
+          + M.γ * ∑ s', step M π s s' * VsoftOpt M τ hτ hγ₀ hγ₁ s' := by
+      rw [VsoftOpt_eq_softBackup M τ hτ hγ₀ hγ₁ s]
+      unfold softBackup QsoftOpt
+      rw [step_expect_eq M π (fun s' => VsoftOpt M τ hτ hγ₀ hγ₁ s') s]
+      have hsplit : ∑ a, (π s) a
+            * (M.r s a + M.γ * ∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s')
+          = (∑ a, (π s) a * M.r s a)
+            + M.γ * ∑ a, (π s) a * ∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s' := by
+        rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+        exact Finset.sum_congr rfl fun a _ => by ring
+      rw [hsplit]; ring
+    have hsub : ∑ s', step M π s s' * D s'
+        = (∑ s', step M π s s' * VsoftDisc M π τ s')
+          - ∑ s', step M π s s' * VsoftOpt M τ hτ hγ₀ hγ₁ s' := by
+      rw [← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun s' _ => by simp only [hD]; ring
+    simp only [hD]
+    rw [hsub, h1, h2]; ring
+  have := eq_zero_of_contraction M π hγ₀ hγ₁ D hrec s
+  simp only [hD] at this
+  linarith
+
+/-- **`Ṽ*_τ` dominates every policy's soft value.**
+
+At each state, `Ṽ^π(s) = B_τ(π(·|s); Q̃^π(s,·)) ≤ τ log ∑ exp(Q̃^π(s,·)/τ)`
+(`softBackup_le`), and the `Q̃` gap is a `γ`-discounted push of the value gap, so
+the maximum of `Ṽ^π − Ṽ*_τ` is at most `γ` times itself and hence `≤ 0`. -/
+theorem VsoftDisc_le_VsoftOpt (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (s : S) :
+    VsoftDisc M π τ s ≤ VsoftOpt M τ hτ hγ₀ hγ₁ s := by
+  classical
+  obtain ⟨s₁⟩ := ‹Nonempty S›
+  set D : S → ℝ := fun s => VsoftDisc M π τ s - VsoftOpt M τ hτ hγ₀ hγ₁ s with hD
+  set C : ℝ := Finset.univ.sup' ⟨s₁, mem_univ s₁⟩ D with hC
+  have hle : ∀ x, D x ≤ C := fun x => Finset.le_sup' (f := D) (mem_univ x)
+  -- The key per-state inequality: `Ṽ^π(s) ≤ Ṽ*_τ(s) + γ·C`.
+  have hkey : ∀ s, D s ≤ M.γ * max C 0 := by
+    intro s
+    have hQ : ∀ a, QsoftDisc M π τ s a ≤ QsoftOpt M τ hτ hγ₀ hγ₁ s a + M.γ * max C 0 := by
+      intro a
+      unfold QsoftDisc QsoftOpt
+      have hpt : ∀ s', VsoftDisc M π τ s' ≤ VsoftOpt M τ hτ hγ₀ hγ₁ s' + max C 0 := by
+        intro s'
+        have := hle s'
+        simp only [hD] at this
+        have h0 : C ≤ max C 0 := le_max_left _ _
+        linarith
+      have hexp : ∑ s', (M.P s a) s' * VsoftDisc M π τ s'
+          ≤ (∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s') + max C 0 := by
+        have hstep : ∑ s', (M.P s a) s' * VsoftDisc M π τ s'
+            ≤ ∑ s', (M.P s a) s' * (VsoftOpt M τ hτ hγ₀ hγ₁ s' + max C 0) :=
+          Finset.sum_le_sum fun s' _ =>
+            mul_le_mul_of_nonneg_left (hpt s') ((M.P s a).nonneg s')
+        have hexpand : ∑ s', (M.P s a) s' * (VsoftOpt M τ hτ hγ₀ hγ₁ s' + max C 0)
+            = (∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s') + max C 0 := by
+          have hgen : ∀ (c : ℝ) (f g : S → ℝ), (∑ s', f s' = 1) →
+              ∑ s', f s' * (g s' + c) = (∑ s', f s' * g s') + c := by
+            intro c f g h1
+            have : ∑ s', f s' * (g s' + c)
+                = (∑ s', f s' * g s') + ∑ s', f s' * c := by
+              rw [← Finset.sum_add_distrib]
+              exact Finset.sum_congr rfl fun s' _ => by ring
+            rw [this, ← Finset.sum_mul, h1, one_mul]
+          exact hgen _ _ _ ((M.P s a).sum_eq_one)
+        linarith [hstep, hexpand.le, hexpand.ge]
+      nlinarith [hexp, hγ₀, le_max_right C 0]
+    -- `lse` is monotone-with-offset, `softBackup_le` closes it.
+    have h1 : VsoftDisc M π τ s ≤ lse τ (QsoftDisc M π τ s) := by
+      rw [VsoftDisc_eq_softBackup M π τ hτ.le hr hγ₀ hγ₁ s]
+      exact softBackup_le τ hτ (QsoftDisc M π τ s) (π s)
+    have h2 : lse τ (QsoftDisc M π τ s)
+        ≤ lse τ (QsoftOpt M τ hτ hγ₀ hγ₁ s) + M.γ * max C 0 :=
+      lse_le_add τ hτ _ _ _ hQ
+    have h3 : lse τ (QsoftOpt M τ hτ hγ₀ hγ₁ s) = VsoftOpt M τ hτ hγ₀ hγ₁ s :=
+      (VsoftOpt_fixed M τ hτ hγ₀ hγ₁ s).symm
+    simp only [hD]
+    rw [← h3]
+    linarith
+  -- Therefore `C ≤ γ·max C 0`, forcing `C ≤ 0`.
+  have hCle : C ≤ M.γ * max C 0 := by
+    obtain ⟨x, -, hx⟩ := Finset.exists_mem_eq_sup' (⟨s₁, mem_univ s₁⟩ :
+      (Finset.univ : Finset S).Nonempty) D
+    have hCx : C = D x := by rw [hC]; exact hx
+    nth_rewrite 1 [hCx]
+    exact hkey x
+  have hC0 : C ≤ 0 := by
+    rcases le_or_gt C 0 with h | h
+    · exact h
+    · rw [max_eq_left h.le] at hCle; nlinarith
+  have := hle s
+  simp only [hD] at this
+  linarith
+
+/-- **`VsoftStarDisc = Ṽ*_τ`**, and the supremum defining `Ṽ*` is **attained at
+`π*_τ`**.
+
+This is the identification Lemma 15's right-hand side needs: `Ṽ^{π*_τ}(ρ)` in the
+paper's statement *is* the `⨆` this repo calls `VsoftStarDisc`. -/
+theorem VsoftStarDisc_eq_VsoftOpt (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) :
+    VsoftStarDisc M τ s = VsoftOpt M τ hτ hγ₀ hγ₁ s := by
+  refine le_antisymm (ciSup_le fun π => VsoftDisc_le_VsoftOpt M τ hτ hr hγ₀ hγ₁ π s) ?_
+  rw [← VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s]
+  exact VsoftDisc_le_VsoftStarDisc M τ hτ.le hr hγ₀ hγ₁ _ s
+
+/-- **The supremum defining `Ṽ*` is attained**, stated directly. -/
+theorem VsoftStarDisc_eq_VsoftDisc_softOptimalPolicy (M : FiniteMDP S A) (τ : ℝ)
+    (hτ : 0 < τ) (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) :
+    VsoftStarDisc M τ s = VsoftDisc M (softOptimalPolicy M τ hτ hγ₀ hγ₁) τ s := by
+  rw [VsoftStarDisc_eq_VsoftOpt M τ hτ hr hγ₀ hγ₁ s,
+    VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s]
+
 end SoftOptimal
 
 end Proofs
