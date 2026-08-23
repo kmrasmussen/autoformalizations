@@ -1,0 +1,18 @@
+
+/-! ## 2. The cross-entropy cancellation, and Fréchet differentiability
+
+This section dissolves the obstruction described in the file docstring. The
+`τ · entGap` term of `perfDiffSoft` is a cross-entropy `∑_a π'(a|s) log π(a|s)`,
+which is not a linear functional of the soft advantage. But **added to
+`advGapSoft` it cancels the `−τ log π(a|s)` sitting inside `advSoft`**, leaving
+`π'`'s *own* entropy:
+
+```
+advGapSoft(π,π',s) + τ·entGap(π,π',s)
+  = ∑_a π'(a|s)·Q̃^π(s,a) − Ṽ^π(s) + τ·H(π'(·|s))          (`advGapSoft_add_entGap_eq`)
+```
+
+Every `θ'`-dependence on the right is now smooth: the first summand is `g` at the
+**fixed** vector `q = Q̃^π(s,·)`, and the last is `τ·hEnt`, whose derivative
+`dhEnt` Ent2 already supplies. Packaging the two as `Gsoft` puts the soft
+performance difference into exactly the shape G1's little-o argument consumes. -/
