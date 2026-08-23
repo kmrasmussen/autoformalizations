@@ -190,7 +190,7 @@ It replaces the *new* policy's occupancy `ρ_{π̃}` with the *old* policy's `ρ
 which is exactly the approximation Theorem 1 bounds the error of. This repo's
 `dinf` is unnormalized and the paper's eq. (3) `ρ_π` is unnormalized too, so
 they agree and the paper's constant transfers unchanged. -/
-@[texNotation "L_{#2}(#3)"]
+@[texNotation "L_{#2}(#3)(#4)"]
 noncomputable def trpoSurrogate (M : FiniteMDP S A) (π π' : Policy S A) (s₀ : S) : ℝ :=
   Vinf M π s₀ + ∑ s, dinf M π s₀ s * ∑ a, (π' s) a * advInf M π s a
 

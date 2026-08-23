@@ -61,3 +61,59 @@ initialize registerBuiltinAttribute {
       throwError "texNotation: empty template on {decl}"
     modifyEnv (texExt.addEntry · ⟨decl, tex⟩)
 }
+
+/-! ## The arity check
+
+A template referring to `#4` on a three-argument definition renders garbage —
+and worse, a template that mentions FEWER arguments than the definition takes
+leaves the surplus dangling after the rendered head, so `L_π(π')` comes out as
+`L_π(π') s₀`. Both happened on the first pass, because the source signature of
+a definition using section variables (`variable (M : FiniteMDP S A)`) shows
+fewer arguments than the elaborated term actually has.
+
+That is exactly the kind of drift `@[paper]` exists to prevent, so it gets the
+same treatment: checked against the real type, at build time. -/
+
+open Meta in
+/-- Number of explicit arguments in a declaration's type. -/
+def explicitArity (n : Name) : MetaM Nat := do
+  match (← getEnv).find? n with
+  | none => return 0
+  | some ci =>
+    forallTelescopeReducing ci.type fun xs _ => do
+      let mut k := 0
+      for x in xs do
+        if (← x.fvarId!.getDecl).binderInfo.isExplicit then k := k + 1
+      return k
+
+/-- The highest `#n` a template refers to. -/
+def maxSlot (tex : String) : Nat := Id.run do
+  let mut best := 0
+  let cs := tex.toList
+  let mut i := 0
+  while h : i < cs.length do
+    if cs[i]! == '#' then
+      let mut j := i + 1
+      let mut v := 0
+      while h2 : j < cs.length do
+        if cs[j]!.isDigit then v := v * 10 + (cs[j]!.toNat - 48); j := j + 1
+        else break
+      if v > best then best := v
+    i := i + 1
+  return best
+
+/-- Every `@[texNotation]` template must refer to exactly the definition's
+explicit arguments: no index beyond its arity, and none left dangling. -/
+def checkNotations : MetaM (Array String) := do
+  let env ← getEnv
+  let all := texExt.getState env
+    ++ (texExt.toEnvExtension.getState env).importedEntries.flatten
+  let mut bad : Array String := #[]
+  for e in all do
+    let ar ← explicitArity e.decl
+    let hi := maxSlot e.tex
+    if hi > ar then
+      bad := bad.push s!"{e.decl}: template mentions #{hi} but only {ar} explicit args"
+    else if hi < ar then
+      bad := bad.push s!"{e.decl}: {ar} explicit args but template stops at #{hi} — the rest would dangle"
+  return bad

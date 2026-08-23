@@ -1,6 +1,7 @@
 /-
 Copyright (c) 2026. Released under Apache 2.0 license.
 -/
+import PolicyGradient.Meta.Notation
 import PolicyGradient.Target
 import PolicyGradient.Proofs
 import Mathlib.Analysis.Calculus.Deriv.Inv
@@ -30,6 +31,7 @@ variable [Nonempty S] [Nonempty A]
 -/
 
 /-- The `π'`-averaged advantage of `π` at a state. -/
+@[texNotation "\\bar A^{#2}_{#3}(#4)"]
 noncomputable def advGapInf (M : FiniteMDP S A) (π π' : Policy S A) (s : S) : ℝ :=
   ∑ a, (π' s) a * advInf M π s a
 
