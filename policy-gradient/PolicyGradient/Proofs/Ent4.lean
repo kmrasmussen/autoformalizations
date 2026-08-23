@@ -1066,7 +1066,21 @@ Stated multiplicatively (`X ≤ ‖∇‖ · Y` rather than `X / Y ≤ ‖∇‖
 division by a possibly-zero quantity appears; `hm : 0 < m` and `hc : 0 < c` then
 recover the displayed form by `div_le_iff`.
 
-**The one hypothesis, `hgrad`, is Mei's Eq. (536)** — the per-state gradient
+**⚠ `hgrad` is only true at the ATTAINED `Z`, not for a free upper bound.**
+Found while proving Lemma 10 (`Ent5.lean`). The binder here takes `Z` as *any*
+upper bound on `|ζ|`, and for `Z` large enough the left side exceeds any
+gradient — so the hypothesis as quantified is not something Lemma 10 proves in
+general. Mei's Eq. (536) asserts it at the attained `Z s = ‖ζ_θ(s)‖_∞`.
+
+This is left as-is deliberately: `Ent5.soft_lojasiewicz` discharges it by
+instantiating `Z` at the argmax (`zetaArgmax`), which does satisfy the
+hypothesis, so every use is at an instance where the statement is true. The
+theorem is therefore sound in the `_of_` idiom — it says "if you hand me this
+bound, I conclude that" — but a reader should not mistake `hgrad` for a claim
+that holds at arbitrary `Z`. The unconditional statement is
+`Ent5.soft_lojasiewicz`; prefer it.
+
+**`hgrad` is Mei's Eq. (536)** — the per-state gradient
 lower bound that his Lemma 10 supplies:
 
 ```
