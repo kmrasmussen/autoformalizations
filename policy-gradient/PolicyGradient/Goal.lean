@@ -1629,8 +1629,28 @@ Note the constant is calibrated in `log A`, which is why the sharp Gibbs bound
 `Proofs.entropy_le_log_card` was needed — the earlier `entropy ≤ |A| − 1` could
 not state this at all.
 
-Still missing for a proof: Mei's Lemma 14 (smoothness of the discounted entropy,
-`(4 + 8 log A)/(1−γ)³`), Lemma 15 (soft Łojasiewicz), and the existence of `π*_τ`
+**Lemma 14 is PROVED** (`Proofs.discEntropy_smooth`) — but at a constant that
+**does not match the paper**, and the difference is worth stating precisely
+because it is not a simple weakening.
+
+* Paper: `(4 + 8 log A)/(1−γ)³`
+* Ours: `(2 + 1/e + 17 log A)/(1−γ)³`
+
+These are **incomparable**: sharper in the additive term (`2 + 1/e ≈ 2.368 < 4`)
+and weaker in the `log A` coefficient (`17 > 8`). The `(1−γ)⁻³` power matches
+exactly. The gap comes from two places, both inside `Ent2.lean`: `entL`'s
+`5 log A` where Mei's Eq. (469) claims `3(1 + log A)`, and a crude `12 log A`
+slack taken in the `DWH_lipschitz` fixed-point check. No step on the route is an
+approximation — the slack is deliberate and localised, so tightening it is
+bounded work rather than a reproof.
+
+The limit-passing needed one piece `g7b_smoothness` did not supply: the repo has
+`tendsto_V_Vinf` for the unregularized value but **no finite-horizon soft value
+at all**. `Proofs.WH_eq_sum_softStepReward` bridges it by identifying `WH M n θ s`
+as the `n`-th partial sum of the zero-reward, `τ = 1` soft return, then composing
+with `discEntropy_eq_VsoftDisc`.
+
+Still missing: Lemma 15 (soft Łojasiewicz), and the existence of `π*_τ`
 as a soft-greedy fixed point. `Proofs.softBackup_softmax` and
 `softBackup_sub_eq_KL` are the variational identities underneath Lemma 15. -/
 @[paper "Mei2020" "Theorem 6"]
