@@ -1250,5 +1250,144 @@ theorem soft_lojasiewicz (M : FiniteMDP S A)
   exact soft_grad_lower M F hF τ hτ.le hr hγ₀ hγ₁ θ w hw μ c hc hc0 b
 end Eq532
 
+
+/-! ## 10. Type match
+
+Each main result is restated here **with its own binders, written out fresh**,
+and inhabited by the proof term above. A statement that had been reshaped,
+weakened, or had a binder quietly dropped would fail to elaborate. -/
+
+section TypeMatch
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-- The soft value splits as `V + τ·ℍ`. -/
+example : ∀ (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ),
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 → ∀ (s₀ : S),
+    VsoftDisc M π τ s₀ = Vinf M π s₀ + τ * discEntropy M π s₀ :=
+  fun M π τ hr hγ₀ hγ₁ s₀ => VsoftDisc_split M π τ hr hγ₀ hγ₁ s₀
+
+/-- `Ṽ^{π_θ}(s₀)` is Fréchet differentiable in `θ`. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    ∀ (τ : ℝ), 0 ≤ τ → (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (θ : E S A) (s₀ : S),
+    HasFDerivAt (fun t => VsoftDisc M (F.toPolicy t) τ s₀)
+      (dVsoft M (F.toPolicy θ) τ θ s₀) θ :=
+  fun M F hF τ hτ hr hγ₀ hγ₁ θ s₀ =>
+    hasFDerivAt_VsoftDisc M F hF τ hτ hr hγ₀ hγ₁ θ s₀
+
+/-- `Ṽ^{π_θ}(μ)` is Fréchet differentiable in `θ`. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    ∀ (τ : ℝ), 0 ≤ τ → (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (μ : Dist S) (θ : E S A),
+    HasFDerivAt (fun t => VsoftDist M (F.toPolicy t) τ μ)
+      (dVsoftDist M (F.toPolicy θ) τ μ θ) θ :=
+  fun M F hF τ hτ hr hγ₀ hγ₁ μ θ =>
+    hasFDerivAt_VsoftDist M F hF τ hτ hr hγ₀ hγ₁ μ θ
+
+/-- **Mei's Lemma 10**, Eq. (17): the soft policy gradient coordinate formula.
+
+`∂Ṽ^{π_θ}(μ)/∂θ(s,a) = d^{π_θ}_μ(s) · π_θ(a|s) · Ã^{π_θ}(s,a)`, with the
+paper's `1/(1−γ)` absorbed into this repo's unnormalized `dinfDist`. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    ∀ (τ : ℝ), 0 ≤ τ → (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (μ : Dist S) (θ : E S A) (s : S) (a : A),
+    dVsoftDist M (F.toPolicy θ) τ μ θ (EuclideanSpace.single (s, a) (1:ℝ))
+      = dinfDist M (F.toPolicy θ) μ s
+        * ((F.toPolicy θ s) a * advSoft M (F.toPolicy θ) τ s a) :=
+  fun M F hF τ hτ hr hγ₀ hγ₁ μ θ s a =>
+    dVsoftDist_single M F hF τ hτ hr hγ₀ hγ₁ μ θ s a
+
+/-- **Mei's Lemma 23**, Eq. (701), on uniform-centered vectors. -/
+example : ∀ (π : Dist A) (x : A → ℝ), (∑ a, x a = 0) →
+    ∀ (m : ℝ), (∀ a, m ≤ π a) → 0 ≤ m →
+    m * Real.sqrt (∑ a, x a ^ 2) ≤ Real.sqrt (∑ b, hMul π x b ^ 2) :=
+  fun π x hx m hm hm0 => norm_hMul_ge π x hx m hm hm0
+
+/-- **Mei's Eq. (534)**: the Lemma 10 gradient block is `H(π(·|s))·ζ_θ(s)`. -/
+example : ∀ (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ), 0 ≤ τ →
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (w : S → A → ℝ), (∀ s a, (π s) a = softmax (fun a' => w s a') a) →
+    ∀ (s : S) (a : A),
+    (π s) a * advSoft M π τ s a = hMul (π s) (fun a' => zetaSoft M π τ w s a') a :=
+  fun M π τ hτ hr hγ₀ hγ₁ w hw s a =>
+    pi_advSoft_eq_hMul M π τ hτ hr hγ₀ hγ₁ w hw s a
+
+/-- **Mei's Eq. (532)**: the per-state block decomposition of `‖∇Ṽ‖₂`. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    ∀ (τ : ℝ), 0 ≤ τ → (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (μ : Dist S) (θ : E S A),
+    (1 / Real.sqrt (Fintype.card S)) * ∑ s, blockNorm M (F.toPolicy θ) τ μ s
+      ≤ ‖fderiv ℝ (fun t => VsoftDist M (F.toPolicy t) τ μ) θ‖ :=
+  fun M F hF τ hτ hr hγ₀ hγ₁ μ θ =>
+    sum_blockNorm_le_norm M F hF τ hτ hr hγ₀ hγ₁ μ θ
+
+/-- **Mei's Eq. (536)** — the hypothesis `Ent4.soft_lojasiewicz_of_grad` had to
+assume, now proved. -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    ∀ (τ : ℝ), 0 ≤ τ → (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (θ : E S A) (w : S → A → ℝ),
+    (∀ s a, (F.toPolicy θ s) a = softmax (fun a' => w s a') a) →
+    ∀ (μ : Dist S) (c : ℝ), (∀ s a, c ≤ (F.toPolicy θ s) a) → 0 ≤ c →
+    ∀ (b : S → A),
+    (1 / Real.sqrt (Fintype.card S))
+        * ∑ s, dinfDist M (F.toPolicy θ) μ s
+            * (c * |zetaSoft M (F.toPolicy θ) τ w s (b s)|)
+      ≤ ‖fderiv ℝ (fun t => VsoftDist M (F.toPolicy t) τ μ) θ‖ :=
+  fun M F hF τ hτ hr hγ₀ hγ₁ θ w hw μ c hc hc0 b =>
+    soft_grad_lower M F hF τ hτ hr hγ₀ hγ₁ θ w hw μ c hc hc0 b
+
+/-- **Mei's Lemma 15, unconditional.** -/
+example : ∀ (M : FiniteMDP S A) (F : VecPolicy S A (E S A)),
+    (∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a) →
+    ∀ (τ : ℝ) (hτ : 0 < τ),
+    (∀ s a, |M.r s a| ≤ 1) → ∀ (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1),
+    ∀ (θ : E S A) (w : S → A → ℝ),
+    (∀ s a, (F.toPolicy θ s) a = softmax (fun a' => w s a') a) →
+    ∀ (μ : Dist S), (∀ s, 0 < μ s) → ∀ (ρ : Dist S),
+    ∀ (c : ℝ), (∀ s a, c ≤ (F.toPolicy θ s) a) → 0 ≤ c →
+    ∀ (sqm : ℝ), (∀ s, sqm ≤ Real.sqrt (μ s)) → 0 ≤ sqm →
+    ∀ (m : ℝ), 0 ≤ m →
+    (∀ s, dinfDist M (softOptimalPolicy M τ hτ hγ₀ hγ₁) ρ s
+            ≤ m * dinfDist M (F.toPolicy θ) μ s) →
+    Real.sqrt (2 * τ)
+        * (sqm * (c * Real.sqrt
+            ((∑ s, ρ s * VsoftStarDisc M τ s)
+              - ∑ s, ρ s * VsoftDisc M (F.toPolicy θ) τ s)))
+      ≤ ‖fderiv ℝ (fun t => VsoftDist M (F.toPolicy t) τ μ) θ‖
+          * (Real.sqrt (Fintype.card S) * Real.sqrt m) :=
+  fun M F hF τ hτ hr hγ₀ hγ₁ θ w hw μ hμ ρ c hc hc0 sqm hsqm hsqm0 m hm0 hmle =>
+    soft_lojasiewicz M F hF τ hτ hr hγ₀ hγ₁ θ w hw μ hμ ρ c hc hc0
+      sqm hsqm hsqm0 m hm0 hmle
+
+end TypeMatch
+
+#print axioms VsoftDisc_split
+#print axioms advGapSoft_add_entGap_eq
+#print axioms Gsoft_self
+#print axioms VsoftDisc_error_eq
+#print axioms hasFDerivAt_VsoftDisc
+#print axioms hasFDerivAt_VsoftDist
+#print axioms dGsoft_single
+#print axioms dVsoftDist_single
+#print axioms advSoft_sub_zetaSoft
+#print axioms quadForm_ge
+#print axioms norm_hMul_ge
+#print axioms pi_advSoft_eq_hMul
+#print axioms sum_zetaSoft
+#print axioms norm_dirVec_le
+#print axioms norm_alignVec_le
+#print axioms dVsoftDist_dirVec
+#print axioms sum_blockNorm_le_norm
+#print axioms blockNorm_ge
+#print axioms soft_grad_lower
+#print axioms soft_lojasiewicz
+
 end Proofs
 end PolicyGradient
