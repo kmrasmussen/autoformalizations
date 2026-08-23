@@ -1027,6 +1027,191 @@ theorem sqrt_sum_occ_le (d d' Z : S → ℝ) (m : ℝ) (hm : 0 ≤ m)
         Real.sqrt_le_sqrt (by nlinarith [hstep1, hstep2, hm])
     _ = Real.sqrt m * Real.sqrt (T ^ 2) := Real.sqrt_mul hm _
     _ = Real.sqrt m * T := by rw [Real.sqrt_sq hTnn]
+/-! ### Mei's Lemma 15
+
+The final assembly. The one hypothesis is Mei's **Eq. (536)**, the per-state
+gradient lower bound, which is what Lemma 10 (the soft policy gradient formula,
+absent from this repo — see the section preamble) delivers. Everything else on
+the route is proved above. -/
+
+/-- **Mei et al. (arXiv:2005.06392), Lemma 15 — the soft (non-uniform)
+Łojasiewicz inequality**, assembled.
+
+**VERBATIM:**
+
+> **Lemma 15 (Non-uniform Łojasiewicz).** Suppose `μ(s) > 0` for all states
+> `s ∈ S` and `π_θ(·|s) = softmax(θ(s,·))`. Then,
+> ```
+> ‖∂Ṽ^{π_θ}(μ)/∂θ‖₂ ≥ (√(2τ)/√S) · min_s √(μ(s)) · min_{s,a} π_θ(a|s)
+>                        · ‖d^{π*_τ}_ρ/d^{π_θ}_μ‖_∞^{-1/2}
+>                        · [Ṽ^{π*_τ}(ρ) − Ṽ^{π_θ}(ρ)]^{1/2}
+> ```
+
+Stated multiplicatively (`X ≤ ‖∇‖ · Y` rather than `X / Y ≤ ‖∇‖`) so that no
+division by a possibly-zero quantity appears; `hm : 0 < m` and `hc : 0 < c` then
+recover the displayed form by `div_le_iff`.
+
+**The one hypothesis, `hgrad`, is Mei's Eq. (536)** — the per-state gradient
+lower bound that his Lemma 10 supplies:
+
+```
+(1/√S) · ∑_s d^{π_θ}_μ(s) · c · Z(s)  ≤  ‖∇‖₂
+```
+
+`Z(s)` is any upper bound on `‖ζ_θ(s)‖_∞` (`hZ`). Lemma 10 — the coordinate
+formula `∂Ṽ/∂θ(s,a) = d^{π_θ}_μ(s)·π_θ(a|s)·Ã^{π_θ}(s,a)` — is **not in this
+repo**, and building it is a job the size of `Ent2.lean`; see the section
+preamble for exactly why the unregularized `G1.lean` construction does not
+transfer (the `τ·entGap` cross-entropy term breaks the `g`/`dg` little-o
+decomposition). Following the repo's `_of_` idiom (`g1_lojasiewicz_of_greedy`,
+`g1_lojasiewicz_of_selector`), the missing content is a named hypothesis rather
+than a silent assumption.
+
+**Constant: the paper's, exactly.** `√(2τ)/√S`, with no discrepancy — unlike
+Theorem 4's effective `(1−γ)⁸` and Lemma 14's `17 log A`. Every step is sharp:
+Lemma 27's `1/2` is Hoeffding's, which is tight at the two-point distribution;
+both Cauchy–Schwarz applications are equalities on aligned vectors. The `(1−γ)`
+powers of the paper's display are absent because this repo's `dinf` is
+unnormalized — the paper's `1/(1−γ)` factors cancel against its normalized
+occupancies, exactly as in `perfDiffSoft`. -/
+theorem soft_lojasiewicz_of_grad (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (w : S → A → ℝ)
+    (hw : ∀ s a, (π s) a = softmax (fun a' => w s a') a)
+    (μ : Dist S) (hμ : ∀ s, 0 < μ s) (ρ : Dist S)
+    -- the recentred logit residual and a uniform bound on it
+    (Z : S → ℝ) (hZ : ∀ s a, |zetaSoft M π τ w s a| ≤ Z s) (hZ0 : ∀ s, 0 ≤ Z s)
+    -- `c = min_{s,a} π_θ(a|s)`
+    (c : ℝ) (hc : ∀ s a, c ≤ (π s) a) (hc0 : 0 ≤ c)
+    -- `sqm = min_s √(μ(s))`
+    (sqm : ℝ) (hsqm : ∀ s, sqm ≤ Real.sqrt (μ s)) (hsqm0 : 0 ≤ sqm)
+    -- `m = ‖d^{π*_τ}_ρ / d^{π_θ}_μ‖_∞`
+    (m : ℝ) (hm0 : 0 ≤ m)
+    (hmle : ∀ s, dinfDist M (softOptimalPolicy M τ hτ hγ₀ hγ₁) ρ s
+                  ≤ m * dinfDist M π μ s)
+    -- `G = ‖∂Ṽ^{π_θ}(μ)/∂θ‖₂`, bounded below by Mei's Eq. (536) (his Lemma 10)
+    (G : ℝ)
+    (hgrad : (1 / Real.sqrt (Fintype.card S))
+        * ∑ s, dinfDist M π μ s * (c * Z s) ≤ G) :
+    Real.sqrt (2 * τ)
+        * (sqm * (c * Real.sqrt
+            ((∑ s, ρ s * VsoftStarDisc M τ s) - ∑ s, ρ s * VsoftDisc M π τ s)))
+      ≤ G * (Real.sqrt (Fintype.card S) * Real.sqrt m) := by
+  classical
+  set d : S → ℝ := fun s => dinfDist M π μ s with hd
+  set d' : S → ℝ := fun s => dinfDist M (softOptimalPolicy M τ hτ hγ₀ hγ₁) ρ s with hd'
+  set gap : ℝ := (∑ s, ρ s * VsoftStarDisc M τ s) - ∑ s, ρ s * VsoftDisc M π τ s
+    with hgap
+  have hdnn : ∀ s, 0 ≤ d s := fun s =>
+    Finset.sum_nonneg fun s₀ _ => mul_nonneg (μ.nonneg s₀) (dinf_nonneg M hγ₀ π s₀ s)
+  have hd'nn : ∀ s, 0 ≤ d' s := fun s =>
+    Finset.sum_nonneg fun s₀ _ => mul_nonneg (ρ.nonneg s₀) (dinf_nonneg M hγ₀ _ s₀ s)
+  -- **Step A (Eqs. 521–527).** `2τ·gap ≤ ∑_s d'(s)·Z(s)²`, averaged over `ρ`.
+  have hstepA : 2 * τ * gap ≤ ∑ s, d' s * Z s ^ 2 := by
+    have hpt : ∀ s₀, VsoftStarDisc M τ s₀ - VsoftDisc M π τ s₀
+        ≤ ∑ s, dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s * (Z s ^ 2 / (2 * τ)) :=
+      fun s₀ => soft_subopt_le_zeta_sq M τ hτ hr hγ₀ hγ₁ π w hw s₀ Z hZ
+    have havg : gap ≤ ∑ s₀, ρ s₀
+        * ∑ s, dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s * (Z s ^ 2 / (2 * τ)) := by
+      rw [hgap, ← Finset.sum_sub_distrib]
+      refine Finset.sum_le_sum fun s₀ _ => ?_
+      rw [← mul_sub]
+      exact mul_le_mul_of_nonneg_left (hpt s₀) (ρ.nonneg s₀)
+    -- swap the sums
+    have hswap : ∑ s₀, ρ s₀
+        * ∑ s, dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s * (Z s ^ 2 / (2 * τ))
+        = ∑ s, d' s * (Z s ^ 2 / (2 * τ)) := by
+      calc ∑ s₀, ρ s₀ * ∑ s, dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s
+              * (Z s ^ 2 / (2 * τ))
+          = ∑ s₀, ∑ s, ρ s₀ * (dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s
+              * (Z s ^ 2 / (2 * τ))) :=
+            Finset.sum_congr rfl fun s₀ _ => Finset.mul_sum _ _ _
+        _ = ∑ s, ∑ s₀, ρ s₀ * (dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s
+              * (Z s ^ 2 / (2 * τ))) := Finset.sum_comm
+        _ = ∑ s, d' s * (Z s ^ 2 / (2 * τ)) := by
+            refine Finset.sum_congr rfl fun s _ => ?_
+            rw [hd']
+            simp only []
+            unfold dinfDist
+            rw [Finset.sum_mul]
+            exact Finset.sum_congr rfl fun s₀ _ => by ring
+    rw [hswap] at havg
+    have hscale : ∑ s, d' s * (Z s ^ 2 / (2 * τ))
+        = (∑ s, d' s * Z s ^ 2) / (2 * τ) := by
+      rw [Finset.sum_div]
+      exact Finset.sum_congr rfl fun s _ => by ring
+    rw [hscale] at havg
+    have h2τ : (0:ℝ) < 2 * τ := by linarith
+    rw [le_div_iff₀ h2τ] at havg
+    linarith [havg]
+  -- **Step B (Eqs. 528–529).** `√(2τ·gap) ≤ √m · ∑_s √(d s)·Z s`.
+  have hstepB : Real.sqrt (2 * τ * gap)
+      ≤ Real.sqrt m * ∑ s, Real.sqrt (d s) * |Z s| := by
+    refine le_trans (Real.sqrt_le_sqrt hstepA) ?_
+    exact sqrt_sum_occ_le d d' Z m hm0 hdnn hd'nn (fun s => hmle s)
+  -- **Step C.** `μ ≤ d^{π_θ}_μ` pointwise, so `√(d s) ≤ d s / √(μ s)` and hence
+  -- `sqm · ∑ √(d s)·Z s ≤ ∑ d s · Z s`.
+  have hμle : ∀ s, μ s ≤ d s := by
+    intro s
+    rw [hd]
+    simp only []
+    unfold dinfDist
+    have hge : μ s * dinf M π s s ≤ ∑ s₀, μ s₀ * dinf M π s₀ s :=
+      Finset.single_le_sum
+        (f := fun s₀ => μ s₀ * dinf M π s₀ s)
+        (fun s₀ _ => mul_nonneg (μ.nonneg s₀) (dinf_nonneg M hγ₀ π s₀ s)) (mem_univ s)
+    have h1 : (1:ℝ) ≤ dinf M π s s := by
+      have := dinf_ge_point M hγ₀ hγ₁ π s s
+      simpa using this
+    nlinarith [hge, h1, (μ.nonneg s)]
+  have hstepC : sqm * ∑ s, Real.sqrt (d s) * |Z s| ≤ ∑ s, d s * Z s := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun s _ => ?_
+    have habs : |Z s| = Z s := abs_of_nonneg (hZ0 s)
+    rw [habs]
+    -- `sqm · √(d s) ≤ √(μ s) · √(d s) ≤ √(d s) · √(d s) = d s`
+    have h1 : sqm * Real.sqrt (d s) ≤ Real.sqrt (μ s) * Real.sqrt (d s) :=
+      mul_le_mul_of_nonneg_right (hsqm s) (Real.sqrt_nonneg _)
+    have h2 : Real.sqrt (μ s) * Real.sqrt (d s) ≤ Real.sqrt (d s) * Real.sqrt (d s) :=
+      mul_le_mul_of_nonneg_right
+        (Real.sqrt_le_sqrt (hμle s)) (Real.sqrt_nonneg _)
+    have h3 : Real.sqrt (d s) * Real.sqrt (d s) = d s := Real.mul_self_sqrt (hdnn s)
+    have hfin : sqm * Real.sqrt (d s) ≤ d s := by
+      calc sqm * Real.sqrt (d s) ≤ Real.sqrt (μ s) * Real.sqrt (d s) := h1
+        _ ≤ Real.sqrt (d s) * Real.sqrt (d s) := h2
+        _ = d s := h3
+    calc sqm * (Real.sqrt (d s) * Z s) = (sqm * Real.sqrt (d s)) * Z s := by ring
+      _ ≤ d s * Z s := mul_le_mul_of_nonneg_right hfin (hZ0 s)
+  -- **Step D (Eq. 536).** `c · ∑ d s · Z s ≤ √S · G`.
+  have hstepD : c * ∑ s, d s * Z s ≤ Real.sqrt (Fintype.card S) * G := by
+    have hScard : (0:ℝ) < Real.sqrt (Fintype.card S) := by
+      have : (0:ℝ) < (Fintype.card S : ℝ) := by
+        exact_mod_cast Fintype.card_pos_iff.mpr ‹Nonempty S›
+      exact Real.sqrt_pos.mpr this
+    have hrw : ∑ s, dinfDist M π μ s * (c * Z s) = c * ∑ s, d s * Z s := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun s _ => by rw [hd]; ring
+    rw [hrw] at hgrad
+    rw [one_div, inv_mul_le_iff₀ hScard] at hgrad
+    linarith [hgrad]
+  -- **Assemble.**
+  have hkey : sqm * (c * Real.sqrt (2 * τ * gap))
+      ≤ Real.sqrt m * (Real.sqrt (Fintype.card S) * G) := by
+    calc sqm * (c * Real.sqrt (2 * τ * gap))
+        ≤ sqm * (c * (Real.sqrt m * ∑ s, Real.sqrt (d s) * |Z s|)) := by
+          refine mul_le_mul_of_nonneg_left ?_ hsqm0
+          exact mul_le_mul_of_nonneg_left hstepB hc0
+      _ = Real.sqrt m * (c * (sqm * ∑ s, Real.sqrt (d s) * |Z s|)) := by ring
+      _ ≤ Real.sqrt m * (c * ∑ s, d s * Z s) := by
+          refine mul_le_mul_of_nonneg_left ?_ (Real.sqrt_nonneg m)
+          exact mul_le_mul_of_nonneg_left hstepC hc0
+      _ ≤ Real.sqrt m * (Real.sqrt (Fintype.card S) * G) :=
+          mul_le_mul_of_nonneg_left hstepD (Real.sqrt_nonneg m)
+  -- `√(2τ·gap) = √(2τ)·√gap`.
+  have hsplit : Real.sqrt (2 * τ * gap) = Real.sqrt (2 * τ) * Real.sqrt gap :=
+    Real.sqrt_mul (by linarith) gap
+  rw [hsplit] at hkey
+  nlinarith [hkey]
 
 end Lemma15
 
