@@ -1287,5 +1287,134 @@ theorem trpo_theorem1_coupled {π π' : Policy S A} {α : ℝ}
   linarith
 
 end Theorem1
+
+/-! ## Type-match controls
+
+Every main result of this file is restated **verbatim** with its own binders and
+inhabited by the corresponding proof term. If a proof had a weaker or
+differently-shaped type, these would fail to elaborate. Pattern copied from the
+end of `Proofs/TRPO.lean`. -/
+
+section TypeMatch
+
+-- Definition 1 is inhabited: a coupling exists for *any* pair of policies, at
+-- `α = tvMax`, and its disagreement mass is exactly the per-state TV distance.
+noncomputable example : ∀ (π π' : Policy S A), Coupling π π' (tvMax π π') :=
+  fun π π' => maximalCouplingTvMax π π'
+
+example : ∀ (π π' : Policy S A) (α : ℝ) (hα : ∀ s, tvAt π π' s ≤ α) (s : S),
+    ∑ p ∈ univ.filter (fun p : A × A => p.1 ≠ p.2),
+        ((maximalCoupling π π' α hα).joint s) p = tvAt π π' s :=
+  fun π π' α hα s => maximalCoupling_disagree_eq π π' α hα s
+
+-- Lemma 2, eq. (28).
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A) (α : ℝ) (c : Coupling π π' α),
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (ε : ℝ), (∀ s a, |advInf M π s a| ≤ ε) → ∀ (s : S),
+    |advGapInf M π π' s| ≤ 2 * α * ε :=
+  fun M π π' α c hr hγ₀ hγ₁ ε hε s => lemma2 M c hr hγ₀ hγ₁ ε hε s
+
+-- Lemma 2 agrees with the existing `Proofs.abs_advGapInf_le`, verbatim.
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A),
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 →
+    ∀ (ε : ℝ), (∀ s a, |advInf M π s a| ≤ ε) → ∀ (s : S),
+    |advGapInf M π π' s| ≤ 2 * tvMax π π' * ε :=
+  fun M π π' hr hγ₀ hγ₁ ε hε s =>
+    lemma2_recovers_abs_advGapInf_le M π π' hr hγ₀ hγ₁ ε hε s
+
+-- Lemma 3, eqs. (32)/(40).
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A) (α : ℝ) (c : Coupling π π' α)
+    (s₀ : S), (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 → α ≤ 1 →
+    ∀ (ε : ℝ), (∀ s a, |advInf M π s a| ≤ ε) → ∀ (t : ℕ),
+    |(∑ s, visit M π' t s₀ s * advGapInf M π π' s)
+        - ∑ s, visit M π t s₀ s * advGapInf M π π' s|
+      ≤ 4 * α * (1 - (1 - α) ^ t) * ε :=
+  fun M π π' α c s₀ hr hγ₀ hγ₁ hα ε hε t => lemma3 M c s₀ hr hγ₀ hγ₁ hα ε hε t
+
+-- eq. (37): `P(n_t > 0) ≤ 1 − (1 − α)^t`.
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A) (α : ℝ) (c : Coupling π π' α)
+    (s₀ : S), α ≤ 1 → ∀ (t : ℕ),
+    ∑ x : S × S, cvDis M c s₀ t x ≤ 1 - (1 - α) ^ t :=
+  fun M π π' α c s₀ hα t => cvDis_sum_le M c s₀ hα t
+
+-- The trajectory coupling really is a coupling: both marginals.
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A) (α : ℝ) (c : Coupling π π' α)
+    (s₀ : S) (t : ℕ) (s : S),
+    cvAgree M c s₀ t s + ∑ s2, cvDis M c s₀ t (s, s2) = visit M π t s₀ s :=
+  fun M π π' α c s₀ t s => cv_marg_fst M c s₀ t s
+
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A) (α : ℝ) (c : Coupling π π' α)
+    (s₀ : S) (t : ℕ) (s2 : S),
+    cvAgree M c s₀ t s2 + ∑ s, cvDis M c s₀ t (s, s2) = visit M π' t s₀ s2 :=
+  fun M π π' α c s₀ t s2 => cv_marg_snd M c s₀ t s2
+
+-- Theorem 1 by the coupling route, eq. (44) (sharp) and eq. (45).
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A) (α : ℝ) (c : Coupling π π' α),
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 → α ≤ 1 →
+    ∀ (ε : ℝ), (∀ s a, |advInf M π s a| ≤ ε) → ∀ (s₀ : S),
+    |trpoSurrogate M π π' s₀ - Vinf M π' s₀|
+      ≤ 4 * ε * α ^ 2 * M.γ / ((1 - M.γ) * (1 - M.γ * (1 - α))) :=
+  fun M π π' α c hr hγ₀ hγ₁ hα ε hε s₀ =>
+    trpo_theorem1_coupled_sharp M c hr hγ₀ hγ₁ hα ε hε s₀
+
+example : ∀ (M : FiniteMDP S A) (π π' : Policy S A) (α : ℝ) (c : Coupling π π' α),
+    (∀ s a, |M.r s a| ≤ 1) → 0 ≤ M.γ → M.γ < 1 → α ≤ 1 →
+    ∀ (ε : ℝ), (∀ s a, |advInf M π s a| ≤ ε) → ∀ (s₀ : S),
+    trpoSurrogate M π π' s₀ - 4 * M.γ * ε / (1 - M.γ) ^ 2 * α ^ 2
+      ≤ Vinf M π' s₀ :=
+  fun M π π' α c hr hγ₀ hγ₁ hα ε hε s₀ =>
+    trpo_theorem1_coupled M c hr hγ₀ hγ₁ hα ε hε s₀
+
+/-- **The coupling route recovers the frozen `trpo_theorem1` verbatim.**
+
+Instantiating `trpo_theorem1_coupled` at the maximal coupling with
+`α = tvMax π π'` gives exactly the frozen statement in `TRPO.lean` — same
+constant `4γε/(1−γ)²`, same `α²`. So the paper's route and the occupancy route
+land on the identical result, and the frozen goal is now discharged twice by two
+genuinely different arguments. -/
+theorem trpo_theorem1_via_coupling (M : FiniteMDP S A) (π π' : Policy S A)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (htv : tvMax π π' ≤ 1)
+    (ε : ℝ) (hε : ∀ s a, |advInf M π s a| ≤ ε) (s₀ : S) :
+    trpoSurrogate M π π' s₀ - 4 * M.γ * ε / (1 - M.γ) ^ 2 * tvMax π π' ^ 2
+      ≤ Vinf M π' s₀ :=
+  trpo_theorem1_coupled M (maximalCouplingTvMax π π') hr hγ₀ hγ₁ htv ε hε s₀
+
+end TypeMatch
+
+#print axioms Coupling
+#print axioms maxCpl
+#print axioms maxCpl_disagree
+#print axioms maxCplFn_marg_fst
+#print axioms maxCplFn_marg_snd
+#print axioms maximalCoupling
+#print axioms maximalCouplingTvMax
+#print axioms maximalCoupling_disagree_eq
+#print axioms exists_coupling
+#print axioms sharedTotal_eq
+#print axioms excess_sum
+#print axioms excess_sum'
+#print axioms advGapInf_eq_coupled
+#print axioms advGapInf_eq_disagree
+#print axioms lemma2
+#print axioms lemma2_recovers_abs_advGapInf_le
+#print axioms abs_advGapInf_le_gives_lemma2
+#print axioms agreeStep_add_dis_fst
+#print axioms agreeStep_add_dis_snd
+#print axioms cv_marg_fst
+#print axioms cv_marg_snd
+#print axioms cvAgree_sum_ge
+#print axioms cv_total_mass
+#print axioms cvDis_sum_le
+#print axioms visit_gap_eq_cvDis
+#print axioms lemma3_step
+#print axioms lemma3
+#print axioms lemma3_middle_note
+#print axioms dinf_weighted_eq_tsum
+#print axioms summable_weighted
+#print axioms tsum_geometric_gap
+#print axioms trpo_theorem1_coupled_sharp
+#print axioms trpo_theorem1_coupled
+#print axioms trpo_theorem1_via_coupling
 end Proofs
 end PolicyGradient
