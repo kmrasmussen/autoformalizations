@@ -1,6 +1,7 @@
 /-
 Copyright (c) 2026. Released under Apache 2.0 license.
 -/
+import PolicyGradient.Meta.Notation
 import PolicyGradient.Bounded
 import PolicyGradient.Theorem
 
@@ -81,6 +82,7 @@ theorem summable_stepReward (π : Policy S A) (R : ℝ) (hR : 0 ≤ R)
   simpa [Real.norm_eq_abs] using abs_stepReward_le M π R hR hr hγ₀ t s₀
 
 /-- **The infinite-horizon value function.** -/
+@[texNotation "V^{#1}(#2)"]
 noncomputable def Vinf (π : Policy S A) (s₀ : S) : ℝ :=
   ∑' t, stepReward M π t s₀
 
@@ -106,6 +108,7 @@ theorem abs_Vinf_le (π : Policy S A) (R : ℝ) (hR : 0 ≤ R)
 Unnormalized: it sums to `1/(1-γ)`, not `1`. Sources that normalize it into a
 probability distribution must carry a compensating `1/(1-γ)` in the policy
 gradient theorem; ours does not. (Checked numerically in `inf_horizon.py`.) -/
+@[texNotation "d^{#1}_{#2}(#3)"]
 noncomputable def dinf (π : Policy S A) (s₀ s : S) : ℝ :=
   ∑' t, M.γ ^ t * visit M π t s₀ s
 
@@ -124,6 +127,7 @@ theorem summable_dvisit (π : Policy S A) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ <
   simpa using mul_le_mul_of_nonneg_left h1 (pow_nonneg hγ₀ t)
 
 /-- The infinite-horizon action-value. -/
+@[texNotation "Q^{#1}(#2,#3)"]
 noncomputable def Qinf (π : Policy S A) (s : S) (a : A) : ℝ :=
   M.r s a + M.γ * ∑ s', (M.P s a) s' * Vinf M π s'
 

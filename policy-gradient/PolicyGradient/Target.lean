@@ -1,6 +1,7 @@
 /-
 Copyright (c) 2026. Released under Apache 2.0 license.
 -/
+import PolicyGradient.Meta.Notation
 import PolicyGradient.Infinite
 import PolicyGradient.Softmax
 import Mathlib.Analysis.InnerProductSpace.EuclideanDist
@@ -36,6 +37,7 @@ variable [Nonempty S] [Nonempty A]
 Both papers state their rates against `V*`, the supremum over policies. -/
 
 /-- The optimal infinite-horizon value: the supremum over all policies. -/
+@[texNotation "V^{*}(#2)"]
 noncomputable def Vstar (M : FiniteMDP S A) (s₀ : S) : ℝ :=
   ⨆ π : Policy S A, Vinf M π s₀
 
@@ -53,6 +55,7 @@ structure VecPolicy (S A : Type*) [Fintype A] (E : Type*)
   hasFDeriv : ∀ θ s a, HasFDerivAt (fun t => (toPolicy t s) a) (dπ θ s a) θ
 
 /-- The Shannon entropy of a distribution. -/
+@[texNotation "\\mathbb{H}(#1)"]
 noncomputable def entropy (d : Dist A) : ℝ := -∑ a, d a * Real.log (d a)
 
 /-- **Start-state-only** entropy regularization: `V + τ·H(π(·|s₀))`.
@@ -77,6 +80,7 @@ noncomputable def VsoftStar (M : FiniteMDP S A) (τ : ℝ) (s₀ : S) : ℝ :=
 
 
 /-- The optimal action-value `Q*(s,a)`: reward now, then optimal value after. -/
+@[texNotation "Q^{*}(#2,#3)"]
 noncomputable def Qstar (M : FiniteMDP S A) (s : S) (a : A) : ℝ :=
   M.r s a + M.γ * ∑ s', (M.P s a) s' * Vstar M s'
 
@@ -86,6 +90,7 @@ noncomputable def Qstar (M : FiniteMDP S A) (s : S) (a : A) : ℝ :=
 against a starting *distribution*, so it is not expressible without this. -/
 
 /-- Discounted occupancy from a start distribution `μ`. -/
+@[texNotation "d^{#2}_{#3}(#4)"]
 noncomputable def dinfDist (M : FiniteMDP S A) (π : Policy S A) (μ : Dist S) (s : S) : ℝ :=
   ∑ s₀, μ s₀ * dinf M π s₀ s
 
@@ -144,6 +149,7 @@ and bounded `dinf ≤ mismatch * (1/(1-γ))` — but `1/(1-γ)` already bounds `
 on its own, so **any** positive multiplier worked and `mismatch = 1` discharged
 it for every MDP and policy. The bound must be against `μ s`, which is what
 forces the coefficient to see where `μ` puts little mass. -/
+@[texNotation "\\left\\|d^{#2}/#3\\right\\|_\\infty"]
 noncomputable def mismatchCoeff (M : FiniteMDP S A) (π : Policy S A) (μ : Dist S) : ℝ :=
   ⨆ s : S, dinfDist M π μ s / μ s
 
@@ -153,6 +159,7 @@ noncomputable def mismatchCoeff (M : FiniteMDP S A) (π : Policy S A) (μ : Dist
 it must measure value against one too. -/
 
 /-- Expected value under a start distribution. -/
+@[texNotation "V^{#2}(#3)"]
 noncomputable def VinfDist (M : FiniteMDP S A) (π : Policy S A) (μ : Dist S) : ℝ :=
   ∑ s, μ s * Vinf M π s
 
@@ -164,6 +171,7 @@ noncomputable def VstarDist (M : FiniteMDP S A) (μ : Dist S) : ℝ :=
 
 `PerformanceDifference.adv` is finite-horizon and indexed by a horizon; AKM's
 Lemma 4.1 needs this one. -/
+@[texNotation "A^{#2}(#3,#4)"]
 noncomputable def advInf (M : FiniteMDP S A) (π : Policy S A) (s : S) (a : A) : ℝ :=
   M.r s a + M.γ * (∑ s', (M.P s a) s' * Vinf M π s') - Vinf M π s
 
@@ -182,14 +190,17 @@ It replaces the *new* policy's occupancy `ρ_{π̃}` with the *old* policy's `ρ
 which is exactly the approximation Theorem 1 bounds the error of. This repo's
 `dinf` is unnormalized and the paper's eq. (3) `ρ_π` is unnormalized too, so
 they agree and the paper's constant transfers unchanged. -/
+@[texNotation "L_{#2}(#3)"]
 noncomputable def trpoSurrogate (M : FiniteMDP S A) (π π' : Policy S A) (s₀ : S) : ℝ :=
   Vinf M π s₀ + ∑ s, dinf M π s₀ s * ∑ a, (π' s) a * advInf M π s a
 
 /-- Total variation distance between the two policies at a state. -/
+@[texNotation "D_{\\mathrm{TV}}(#1\\,\\|\\,#2)(#3)"]
 noncomputable def tvAt (π π' : Policy S A) (s : S) : ℝ :=
   (1 / 2) * ∑ a, |(π s) a - (π' s) a|
 
 /-- `α = D_TV^max(π_old, π_new)` — the maximum over states. -/
+@[texNotation "D^{\\max}_{\\mathrm{TV}}(#1,#2)"]
 noncomputable def tvMax (π π' : Policy S A) : ℝ := ⨆ s : S, tvAt π π' s
 
 /-! ### GAE vocabulary (Schulman et al., arXiv:1506.02438)
@@ -208,6 +219,7 @@ paper's definition preceding eq. (10):
 Stated here at a state-action pair with the successor averaged out, which is
 the `E_{s_{t+1}}` of eq. (10). `V` is arbitrary — the whole point of the paper
 is what happens when it is *not* `V^π`. -/
+@[texNotation "\\delta^{#2}(#3,#4)"]
 noncomputable def tdResidual (M : FiniteMDP S A) (V : S → ℝ) (s : S) (a : A) : ℝ :=
   M.r s a + M.γ * (∑ s', (M.P s a) s' * V s') - V s
 

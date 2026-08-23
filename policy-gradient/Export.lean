@@ -6,6 +6,7 @@ uses, so the API cannot drift from the gate: if a goal is open in the census it
 is open in the JSON, because it is literally the same query.
 -/
 import PolicyGradient
+import PolicyGradient.Meta.Notation
 import Lean
 
 open Lean
@@ -128,6 +129,12 @@ def run : MetaM String := do
       let ext := externalDeps env c.decl
       let extJson := "[" ++ String.intercalate ","
         (ext.toList.map (fun d => esc (toString d))) ++ "]"
+      -- The TeX template, read from the `@[texNotation]` attribute attached to
+      -- the definition itself. Living in Lean is the point: renaming the
+      -- definition moves its notation with it.
+      let texAll := texExt.getState env
+        ++ (texExt.toEnvExtension.getState env).importedEntries.flatten
+      let tex := (texAll.find? (·.decl == c.decl)).map (·.tex) |>.getD ""
       let deps := proofDeps env c.decl
       let depsJson := "[" ++ String.intercalate ","
         (deps.toList.map (fun d => esc (toString d))) ++ "]"
@@ -145,6 +152,7 @@ def run : MetaM String := do
           | some (.defnInfo _) => "def"
           | some (.inductInfo _) => "structure"
           | _ => "other") ++
+        ",\"tex\":" ++ esc tex ++
         ",\"hyps\":" ++ hypsJson ++
         ",\"ext\":" ++ extJson ++
         ",\"deps\":" ++ depsJson ++
