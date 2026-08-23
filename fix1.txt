@@ -1,0 +1,2 @@
+omit [DecidableEq A] in
+theorem DWH_eq_partial (n : ℕ) (θ : E S A) (s : S) :
