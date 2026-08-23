@@ -1,0 +1,730 @@
+/-
+Copyright (c) 2026. Released under Apache 2.0 license.
+-/
+import PolicyGradient.Proofs.Ent5
+import PolicyGradient.Proofs.Mei4C
+import PolicyGradient.Proofs.VecRate
+
+/-!
+# Ent6 — the soft (entropy-regularized) `c > 0` bound, and Mei Theorem 6
+
+`Ent5.soft_lojasiewicz` (Mei's Lemma 15) takes a hypothesis
+`(c : ℝ) (hc : ∀ s a, c ≤ (F.toPolicy θ s) a) (hc0 : 0 ≤ c)` — a **uniform**
+lower bound on every action's probability. This file supplies such a `c`.
+-/
+
+open Finset
+
+namespace PolicyGradient
+namespace Proofs
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-! ## 1. A softmax over a bounded range has an explicit positive floor -/
+
+omit [DecidableEq A] in
+/-- **A softmax over logits of bounded range has every coordinate `≥ e^{-R}/|A|`.**
+
+If `w a - w a' ≤ R` for all `a, a'`, then `softmax w a ≥ exp (-R) / |A|`. -/
+theorem softmax_ge_of_range (w : A → ℝ) (R : ℝ) (hR : ∀ a a', w a - w a' ≤ R)
+    (a : A) : Real.exp (-R) / (Fintype.card A : ℝ) ≤ (softmax w) a := by
+  classical
+  have hden : (0:ℝ) < ∑ a', Real.exp (w a') := softmax_denom_pos w
+  have hcard : (0:ℝ) < (Fintype.card A : ℝ) := by
+    exact_mod_cast Fintype.card_pos
+  -- the denominator is at most `|A| * exp (w a + R)`
+  have hsum : ∑ a', Real.exp (w a') ≤ (Fintype.card A : ℝ) * Real.exp (w a + R) := by
+    calc ∑ a', Real.exp (w a') ≤ ∑ _a' : A, Real.exp (w a + R) := by
+          refine Finset.sum_le_sum fun a' _ => ?_
+          exact Real.exp_le_exp.mpr (by linarith [hR a' a])
+      _ = (Fintype.card A : ℝ) * Real.exp (w a + R) := by
+          rw [Finset.sum_const, nsmul_eq_mul, Finset.card_univ]
+  rw [softmax_apply, div_le_div_iff₀ hcard hden]
+  calc Real.exp (-R) * ∑ a', Real.exp (w a')
+      ≤ Real.exp (-R) * ((Fintype.card A : ℝ) * Real.exp (w a + R)) := by
+        exact mul_le_mul_of_nonneg_left hsum (Real.exp_pos _).le
+    _ = Real.exp (w a) * (Fintype.card A : ℝ) := by
+        rw [Real.exp_add]; rw [show Real.exp (-R) * ((Fintype.card A : ℝ)
+          * (Real.exp (w a) * Real.exp R))
+          = (Real.exp (-R) * Real.exp R) * ((Fintype.card A : ℝ) * Real.exp (w a)) by ring,
+          ← Real.exp_add]
+        simp [mul_comm]
+
+
+/-! ## 2. `π*_τ` has an explicit positive floor
+
+`Q̃*_τ(s,a) = r(s,a) + γ ∑ P(s'|s,a) Ṽ*_τ(s')` with `|r| ≤ 1` and
+`|Ṽ*_τ| ≤ (1 + τ(|A|-1))/(1-γ)` (`abs_VsoftDisc_le` at `π*_τ`), so the logits
+`Q̃*_τ(s,·)/τ` lie in a band of width `2(1 + γB)/τ`, and §1 applies. -/
+
+/-- The uniform bound on `Ṽ*_τ`: `(1 + τ(|A|-1))/(1-γ)`. -/
+noncomputable def softValBound (A : Type*) [Fintype A] (τ γ : ℝ) : ℝ :=
+  (1 + τ * ((Fintype.card A : ℝ) - 1)) / (1 - γ)
+
+omit [DecidableEq S] [DecidableEq A] in
+theorem softValBound_nonneg (τ γ : ℝ) (hτ : 0 ≤ τ) (hγ₁ : γ < 1) :
+    0 ≤ softValBound A τ γ := by
+  have h1 : (0:ℝ) ≤ (Fintype.card A : ℝ) - 1 := by
+    have : (1:ℕ) ≤ Fintype.card A := Fintype.card_pos
+    have : (1:ℝ) ≤ (Fintype.card A : ℝ) := by exact_mod_cast this
+    linarith
+  unfold softValBound
+  apply div_nonneg (by nlinarith) (by linarith)
+
+/-- `|Ṽ*_τ(s)| ≤ softValBound`. -/
+theorem abs_VsoftOpt_le (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) :
+    |VsoftOpt M τ hτ hγ₀ hγ₁ s| ≤ softValBound A τ M.γ := by
+  rw [← VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s]
+  exact abs_VsoftDisc_le M _ τ hτ.le hr hγ₀ hγ₁ s
+/-- `|Q̃*_τ(s,a)| ≤ 1 + γ · softValBound`. -/
+theorem abs_QsoftOpt_le [DecidableEq S] (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
+    |QsoftOpt M τ hτ hγ₀ hγ₁ s a| ≤ 1 + M.γ * softValBound A τ M.γ := by
+  have hexp : |∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s'|
+      ≤ softValBound A τ M.γ := by
+    calc |∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s'|
+        ≤ ∑ s', |(M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s'| :=
+          Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ s', (M.P s a) s' * softValBound A τ M.γ := by
+          refine Finset.sum_le_sum fun s' _ => ?_
+          rw [abs_mul, abs_of_nonneg ((M.P s a).nonneg s')]
+          exact mul_le_mul_of_nonneg_left
+            (abs_VsoftOpt_le M τ hτ hr hγ₀ hγ₁ s') ((M.P s a).nonneg s')
+      _ = softValBound A τ M.γ := by
+          rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+  unfold QsoftOpt
+  calc |M.r s a + M.γ * ∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s'|
+      ≤ |M.r s a| + |M.γ * ∑ s', (M.P s a) s' * VsoftOpt M τ hτ hγ₀ hγ₁ s'| :=
+        abs_add_le _ _
+    _ ≤ 1 + M.γ * softValBound A τ M.γ := by
+        rw [abs_mul, abs_of_nonneg hγ₀]
+        exact add_le_add (hr s a) (mul_le_mul_of_nonneg_left hexp hγ₀)
+
+omit [DecidableEq S] in
+/-- **TARGET 1 — an explicit positive floor for the soft-optimal policy.**
+
+`π*_τ(a|s) ≥ exp(−2(1 + γ·B)/τ)/|A|` where `B = (1 + τ(|A|−1))/(1−γ)`.
+
+Self-contained: it needs only `|r| ≤ 1` and `0 ≤ γ < 1`. -/
+theorem softOptimalPolicy_ge [DecidableEq S] (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
+    Real.exp (-(2 * (1 + M.γ * softValBound A τ M.γ) / τ)) / (Fintype.card A : ℝ)
+      ≤ (softOptimalPolicy M τ hτ hγ₀ hγ₁ s) a := by
+  rw [softOptimalPolicy]
+  refine softmax_ge_of_range _ _ (fun a₁ a₂ => ?_) a
+  have h1 := abs_le.mp (abs_QsoftOpt_le M τ hτ hr hγ₀ hγ₁ s a₁)
+  have h2 := abs_le.mp (abs_QsoftOpt_le M τ hτ hr hγ₀ hγ₁ s a₂)
+  rw [div_sub_div_same, div_le_div_iff₀ hτ hτ]
+  nlinarith [h1.1, h1.2, h2.1, h2.2, hτ]
+
+omit [DecidableEq S] [DecidableEq A] [Nonempty S] in
+/-- The floor is strictly positive. -/
+theorem softOptimalPolicy_floor_pos (M : FiniteMDP S A) (τ : ℝ) :
+    0 < Real.exp (-(2 * (1 + M.γ * softValBound A τ M.γ) / τ))
+          / (Fintype.card A : ℝ) := by
+  have : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+  positivity
+
+
+/-! ## 3. Mei's Lemma 16 — the uniform floor along the ascent trajectory
+
+**VERBATIM, Mei et al. (arXiv:2005.06392), Lemma 16:**
+
+> **Lemma 16.** Using Algorithm 1 with the entropy regularized objective, we
+> have `c := inf_{t≥1} min_{s,a} π_{θ_t}(a|s) > 0`.
+
+**The proof here is NOT Mei's.** Mei's route (Eqs. 541–568) argues by
+contradiction through a *limit* policy `π_{θ_∞}`: it writes "Suppose
+`π_{θ_t}(a|s) → π_{θ_∞}(a|s)`" and then analyses the sets `A₀(s)`, `A₊(s)`.
+That convergence is asserted, not proved — the iterates live in an unbounded
+`ℝ^{S×A}` and nothing in the paper rules out non-convergence — so the argument
+is not formalizable as written.
+
+What follows is a **direct barrier argument** giving an *explicit* `c`, with no
+limit and no contradiction. Two structural facts drive it:
+
+* **The logits at a state have an invariant sum.** By Lemma 10
+  (`dVsoftDist_single`) the gradient coordinate at `(s,a)` is
+  `d_μ(s)·π(a|s)·Ã(s,a)`, and `∑_a π(a|s)·Ã(s,a) = 0` (`sum_advSoft_self`,
+  Mei's Eqs. 558–560). So `∑_a θ_t(s,a)` never moves.
+* **A vanishing probability has a non-negative gradient.** `Ã(s,a) =
+  Q̃(s,a) − τ log π(a|s) − Ṽ(s)`, and `|Q̃|, |Ṽ|` are bounded, so once
+  `−τ log π(a|s)` exceeds that bound the coordinate `θ(s,a)` cannot decrease.
+  This is Mei's Eqs. (548)–(551), used **without** passing to a limit.
+
+Centering the logits (`centLogit`, legitimate because the sum is invariant),
+the second fact says the centred coordinate is non-decreasing below the level
+`−Kadv/τ`, so it can never fall more than one step's worth below that level;
+one step is bounded because `π(a|s)·|Ã(s,a)|` is bounded **uniformly**
+(`π·|τ log π| ≤ τ/e`, `neg_mul_log_le_inv_e`). The invariant sum then converts
+a floor on each centred coordinate into a ceiling on the largest, and hence
+into the probability floor. -/
+
+section Lemma16
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-- `Kq := 1 + γ·B` bounds `|Q̃^π|` for every `π`. -/
+noncomputable def softQBound (A : Type*) [Fintype A] (τ γ : ℝ) : ℝ :=
+  1 + γ * softValBound A τ γ
+
+/-- `Kadv := Kq + B`. Then `Ã^π(s,a) ≥ −Kadv − τ·log π(a|s)`, so once
+`π(a|s) ≤ exp(−Kadv/τ)` the soft advantage is non-negative. -/
+noncomputable def softAdvBound (A : Type*) [Fintype A] (τ γ : ℝ) : ℝ :=
+  softQBound A τ γ + softValBound A τ γ
+
+/-- `K₂ := Kadv + τ/e` bounds `π(a|s)·|Ã^π(s,a)|` uniformly. -/
+noncomputable def softStepBound (A : Type*) [Fintype A] (τ γ : ℝ) : ℝ :=
+  softAdvBound A τ γ + τ * (Real.exp 1)⁻¹
+
+theorem softQBound_nonneg (τ γ : ℝ) (hτ : 0 ≤ τ) (hγ₀ : 0 ≤ γ) (hγ₁ : γ < 1) :
+    0 ≤ softQBound A τ γ := by
+  have := softValBound_nonneg (A := A) τ γ hτ hγ₁
+  unfold softQBound; nlinarith
+
+theorem softAdvBound_nonneg (τ γ : ℝ) (hτ : 0 ≤ τ) (hγ₀ : 0 ≤ γ) (hγ₁ : γ < 1) :
+    0 ≤ softAdvBound A τ γ := by
+  have h1 := softValBound_nonneg (A := A) τ γ hτ hγ₁
+  have h2 := softQBound_nonneg (A := A) τ γ hτ hγ₀ hγ₁
+  unfold softAdvBound softQBound; nlinarith
+
+/-- `|Q̃^π(s,a)| ≤ softQBound`, for every policy `π`. -/
+theorem abs_QsoftDisc_le' (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ) (hτ : 0 ≤ τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
+    |QsoftDisc M π τ s a| ≤ softQBound A τ M.γ := by
+  have hexp : |∑ s', (M.P s a) s' * VsoftDisc M π τ s'| ≤ softValBound A τ M.γ := by
+    calc |∑ s', (M.P s a) s' * VsoftDisc M π τ s'|
+        ≤ ∑ s', |(M.P s a) s' * VsoftDisc M π τ s'| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ s', (M.P s a) s' * softValBound A τ M.γ := by
+          refine Finset.sum_le_sum fun s' _ => ?_
+          rw [abs_mul, abs_of_nonneg ((M.P s a).nonneg s')]
+          exact mul_le_mul_of_nonneg_left
+            (abs_VsoftDisc_le M π τ hτ hr hγ₀ hγ₁ s') ((M.P s a).nonneg s')
+      _ = softValBound A τ M.γ := by
+          rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
+  unfold QsoftDisc softQBound
+  calc |M.r s a + M.γ * ∑ s', (M.P s a) s' * VsoftDisc M π τ s'|
+      ≤ |M.r s a| + |M.γ * ∑ s', (M.P s a) s' * VsoftDisc M π τ s'| := abs_add_le _ _
+    _ ≤ 1 + M.γ * softValBound A τ M.γ := by
+        rw [abs_mul, abs_of_nonneg hγ₀]
+        exact add_le_add (hr s a) (mul_le_mul_of_nonneg_left hexp hγ₀)
+
+/-- **The barrier inequality — Mei's Eqs. (548)–(551).**
+
+`Ã^π(s,a) ≥ −Kadv − τ·log π(a|s)`. In particular the soft advantage is
+non-negative as soon as `τ·log π(a|s) ≤ −Kadv`. -/
+theorem advSoft_ge (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ) (hτ : 0 ≤ τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
+    -softAdvBound A τ M.γ - τ * Real.log ((π s) a) ≤ advSoft M π τ s a := by
+  have h1 := abs_le.mp (abs_QsoftDisc_le' M π τ hτ hr hγ₀ hγ₁ s a)
+  have h2 := abs_le.mp (abs_VsoftDisc_le M π τ hτ hr hγ₀ hγ₁ s)
+  rw [show (1 + τ * ((Fintype.card A : ℝ) - 1)) / (1 - M.γ) = softValBound A τ M.γ from rfl] at h2
+  have hAB : softAdvBound A τ M.γ = softQBound A τ M.γ + softValBound A τ M.γ := rfl
+  unfold advSoft
+  rw [hAB]
+  linarith [h1.1, h2.2]
+
+/-- **The uniform step bound.** `π(a|s)·|Ã^π(s,a)| ≤ K₂`, using
+`−x log x ≤ 1/e` to absorb the `τ log π` term even as `π(a|s) → 0`. -/
+theorem abs_pi_advSoft_le (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ) (hτ : 0 ≤ τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (s : S) (a : A) (hpos : 0 < (π s) a) :
+    |(π s) a * advSoft M π τ s a| ≤ softStepBound A τ M.γ := by
+  have hle1 : (π s) a ≤ 1 := by
+    have := Finset.single_le_sum (f := fun b => (π s) b)
+      (fun b _ => (π s).nonneg b) (mem_univ a)
+    rw [(π s).sum_eq_one] at this; exact this
+  have h1 := abs_le.mp (abs_QsoftDisc_le' M π τ hτ hr hγ₀ hγ₁ s a)
+  have h2 := abs_le.mp (abs_VsoftDisc_le M π τ hτ hr hγ₀ hγ₁ s)
+  rw [show (1 + τ * ((Fintype.card A : ℝ) - 1)) / (1 - M.γ) = softValBound A τ M.γ from rfl] at h2
+  have hxlog : -((π s) a * Real.log ((π s) a)) ≤ (Real.exp 1)⁻¹ :=
+    neg_mul_log_le_inv_e hpos
+  have hxlog2 : (π s) a * Real.log ((π s) a) ≤ 0 := by
+    have := Real.log_nonpos hpos.le hle1
+    exact mul_nonpos_of_nonneg_of_nonpos hpos.le this
+  have hKq : 0 ≤ softQBound A τ M.γ := softQBound_nonneg (A := A) τ M.γ hτ hγ₀ hγ₁
+  have hB : 0 ≤ softValBound A τ M.γ := softValBound_nonneg (A := A) τ M.γ hτ hγ₁
+  have hexpand : (π s) a * advSoft M π τ s a
+      = (π s) a * QsoftDisc M π τ s a - τ * ((π s) a * Real.log ((π s) a))
+        - (π s) a * VsoftDisc M π τ s := by unfold advSoft; ring
+  rw [hexpand, abs_le]
+  unfold softStepBound softAdvBound
+  constructor
+  · nlinarith [hpos.le, h1.1, h2.2, mul_nonneg hτ (neg_nonneg.mpr hxlog2)]
+  · nlinarith [hpos.le, h1.2, h2.1, mul_le_mul_of_nonneg_left hxlog hτ]
+
+end Lemma16
+
+/-! ### 3a. The abstract barrier lemma
+
+Everything about the MDP has been stripped out: what remains is a statement
+about a real sequence of logit vectors whose increments sum to zero and are
+non-negative on any coordinate whose softmax probability has fallen below a
+threshold. This is the exact combinatorial content of Mei's Eqs. (548)–(562),
+with the limit argument replaced by an induction. -/
+
+section Barrier
+
+variable {A : Type*} [Fintype A] [Nonempty A]
+
+/-- The logits centred at their mean. Softmax is invariant under this shift and
+`∑ a, centLogit u a = 0`. -/
+noncomputable def centLogit (u : A → ℝ) (a : A) : ℝ :=
+  u a - (∑ a', u a') / (Fintype.card A : ℝ)
+
+theorem sum_centLogit (u : A → ℝ) : ∑ a, centLogit u a = 0 := by
+  have hK : ((Fintype.card A : ℝ)) ≠ 0 := by
+    have : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+    exact ne_of_gt this
+  unfold centLogit
+  rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_div_cancel₀ _ hK, sub_self]
+
+theorem softmax_centLogit (u : A → ℝ) (a : A) :
+    (softmax (centLogit u)) a = (softmax u) a := by
+  set c : ℝ := (∑ a', u a') / (Fintype.card A : ℝ) with hc
+  have hce : ∀ b, centLogit u b = u b + (-c) := by intro b; unfold centLogit; ring
+  simp only [softmax_apply, hce, Real.exp_add]
+  rw [← Finset.sum_mul, mul_comm (Real.exp (u a)) (Real.exp (-c)),
+    mul_comm (∑ a', Real.exp (u a')) (Real.exp (-c)),
+    mul_div_mul_left _ _ (ne_of_gt (Real.exp_pos (-c)))]
+/-- A centred coordinate dominates its own softmax probability: since the
+centred logits sum to zero their maximum is `≥ 0`, so the softmax denominator
+is `≥ 1`. -/
+theorem softmax_le_exp_centLogit (u : A → ℝ) (a : A) :
+    (softmax u) a ≤ Real.exp (centLogit u a) := by
+  classical
+  obtain ⟨b, -, hb⟩ := Finset.exists_max_image (univ : Finset A)
+    (fun a => centLogit u a) univ_nonempty
+  have hK : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+  -- the max of a zero-sum family is nonnegative
+  have hb0 : (0:ℝ) ≤ centLogit u b := by
+    by_contra hneg
+    push_neg at hneg
+    have : ∑ a, centLogit u a < 0 := by
+      calc ∑ a, centLogit u a ≤ ∑ _a : A, centLogit u b :=
+            Finset.sum_le_sum fun a _ => hb a (mem_univ a)
+        _ = (Fintype.card A : ℝ) * centLogit u b := by
+            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+        _ < 0 := mul_neg_of_pos_of_neg hK hneg
+    rw [sum_centLogit] at this; exact absurd this (lt_irrefl 0)
+  have hden : (1:ℝ) ≤ ∑ a', Real.exp (centLogit u a') := by
+    calc (1:ℝ) = Real.exp 0 := (Real.exp_zero).symm
+      _ ≤ Real.exp (centLogit u b) := Real.exp_le_exp.mpr hb0
+      _ ≤ ∑ a', Real.exp (centLogit u a') :=
+          Finset.single_le_sum (f := fun a' => Real.exp (centLogit u a'))
+            (fun a' _ => (Real.exp_pos _).le) (mem_univ b)
+  rw [← softmax_centLogit u a, softmax_apply]
+  rw [div_le_iff₀ (softmax_denom_pos _)]
+  nlinarith [Real.exp_pos (centLogit u a), hden]
+
+/-- **The abstract barrier lemma.** A logit sequence whose increments sum to
+zero at each step, are bounded by `δ` in absolute value, and are non-negative on
+any coordinate whose softmax probability has dropped to `≤ exp lε`, keeps every
+softmax probability at or above `exp (|A| · L) / |A|`, where
+`L = min (min_a centLogit (u 0) a) lε − δ`. -/
+theorem centLogit_ge_of_barrier
+    (u : ℕ → A → ℝ) (g : ℕ → A → ℝ) (δ lε L : ℝ)
+    (hu : ∀ t a, u (t + 1) a = u t a + g t a)
+    (hg0 : ∀ t, ∑ a, g t a = 0)
+    (hgδ : ∀ t a, |g t a| ≤ δ)
+    (hbar : ∀ t a, (softmax (u t)) a ≤ Real.exp lε → 0 ≤ g t a)
+    (hL1 : ∀ a, L ≤ centLogit (u 0) a) (hL2 : L ≤ lε - δ) :
+    ∀ t a, L ≤ centLogit (u t) a := by
+  intro t
+  induction t with
+  | zero => exact hL1
+  | succ n ih =>
+      intro a
+      have hδ0 : 0 ≤ δ := le_trans (abs_nonneg _) (hgδ 0 a)
+      have hstep : centLogit (u (n + 1)) a = centLogit (u n) a + g n a := by
+        unfold centLogit
+        have hs : ∑ a', u (n + 1) a' = ∑ a', u n a' := by
+          have : ∑ a', u (n + 1) a' = (∑ a', u n a') + ∑ a', g n a' := by
+            rw [← Finset.sum_add_distrib]
+            exact Finset.sum_congr rfl fun a' _ => hu n a'
+          rw [this, hg0 n, add_zero]
+        rw [hu n a, hs]; ring
+      by_cases hc : centLogit (u n) a ≤ lε
+      · -- the barrier is active: the coordinate cannot decrease
+        have hprob : (softmax (u n)) a ≤ Real.exp lε :=
+          le_trans (softmax_le_exp_centLogit (u n) a) (Real.exp_le_exp.mpr hc)
+        have := hbar n a hprob
+        rw [hstep]; linarith [ih a]
+      · push_neg at hc
+        have hgb := abs_le.mp (hgδ n a)
+        rw [hstep]; linarith [hgb.1]
+
+/-- **The probability floor.** Given a uniform lower bound `L` on every centred
+logit, every softmax probability is at least `exp (|A| · L) / |A|`. -/
+theorem softmax_ge_of_centLogit_ge (u : A → ℝ) (L : ℝ)
+    (hL : ∀ a, L ≤ centLogit u a) (a : A) :
+    Real.exp ((Fintype.card A : ℝ) * L) / (Fintype.card A : ℝ) ≤ (softmax u) a := by
+  classical
+  have hK : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+  -- every centred logit is at most `-(|A|-1)·L`, since the family sums to zero
+  have hub : ∀ b, centLogit u b ≤ -((Fintype.card A : ℝ) - 1) * L := by
+    intro b
+    have hsplit : ∑ a', centLogit u a'
+        = centLogit u b + ∑ a' ∈ univ.erase b, centLogit u a' := by
+      rw [← Finset.sum_erase_add _ _ (mem_univ b)]; ring
+    have hrest : ((Fintype.card A : ℝ) - 1) * L
+        ≤ ∑ a' ∈ univ.erase b, centLogit u a' := by
+      calc ((Fintype.card A : ℝ) - 1) * L
+          = ((univ.erase b).card : ℝ) * L := by
+            rw [Finset.card_erase_of_mem (mem_univ b), Finset.card_univ]
+            have h1 : (1:ℕ) ≤ Fintype.card A := Fintype.card_pos
+            rw [Nat.cast_sub h1]; norm_num
+        _ ≤ ∑ _a' ∈ univ.erase b, L := by
+            rw [Finset.sum_const, nsmul_eq_mul]
+        _ ≤ ∑ a' ∈ univ.erase b, centLogit u a' :=
+            Finset.sum_le_sum fun a' _ => hL a'
+    have hz := sum_centLogit u
+    rw [hsplit] at hz
+    linarith
+  rw [← softmax_centLogit u a, softmax_apply, div_le_div_iff₀ hK (softmax_denom_pos _)]
+  have hden : ∑ a', Real.exp (centLogit u a')
+      ≤ (Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L) := by
+    calc ∑ a', Real.exp (centLogit u a')
+        ≤ ∑ _a' : A, Real.exp (-((Fintype.card A : ℝ) - 1) * L) :=
+          Finset.sum_le_sum fun a' _ => Real.exp_le_exp.mpr (hub a')
+      _ = (Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L) := by
+          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hkey : Real.exp ((Fintype.card A : ℝ) * L)
+      * ((Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L))
+      = Real.exp L * (Fintype.card A : ℝ) := by
+    rw [show Real.exp ((Fintype.card A : ℝ) * L)
+        * ((Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L))
+      = (Real.exp ((Fintype.card A : ℝ) * L)
+          * Real.exp (-((Fintype.card A : ℝ) - 1) * L)) * (Fintype.card A : ℝ) by ring,
+      ← Real.exp_add]
+    congr 2
+    ring
+  calc Real.exp ((Fintype.card A : ℝ) * L) * ∑ a', Real.exp (centLogit u a')
+      ≤ Real.exp ((Fintype.card A : ℝ) * L)
+          * ((Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L)) :=
+        mul_le_mul_of_nonneg_left hden (Real.exp_pos _).le
+    _ = Real.exp L * (Fintype.card A : ℝ) := hkey
+    _ ≤ Real.exp (centLogit u a) * (Fintype.card A : ℝ) :=
+        mul_le_mul_of_nonneg_right (Real.exp_le_exp.mpr (hL a)) hK.le
+
+end Barrier
+
+/-! ### 3b. Instantiating the barrier at entropy-regularized softmax ascent -/
+
+section Lemma16Main
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+omit [Nonempty S] [Nonempty A] in
+/-- A gradient's coordinate is the derivative applied to the coordinate vector.
+(Local copy of `G9b.gradient_coord`, which is not in this file's import chain.) -/
+theorem grad_coord (f : E S A → ℝ) (θ : E S A) (p : S × A) :
+    (gradient f θ) p = fderiv ℝ f θ (EuclideanSpace.single p (1:ℝ)) := by
+  have h := inner_gradient_left (𝕜 := ℝ) (f := f) (x := θ)
+      (y := (EuclideanSpace.single p (1:ℝ) : E S A))
+  rw [← h, EuclideanSpace.inner_single_right]
+  simp
+
+/-- **Lemma 10 in coordinates, on the gradient (not the `fderiv`).**
+
+`∂Ṽ^{π_θ}(μ)/∂θ(s,a) = d^{π_θ}_μ(s)·π_θ(a|s)·Ã^{π_θ}(s,a)`. -/
+theorem gradient_VsoftDist_coord (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
+    (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
+    (τ : ℝ) (hτ : 0 ≤ τ) (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (μ : Dist S) (θ : E S A) (s : S) (a : A) :
+    (gradient (fun w => VsoftDist M (F.toPolicy w) τ μ) θ) (s, a)
+      = dinfDist M (F.toPolicy θ) μ s
+        * ((F.toPolicy θ s) a * advSoft M (F.toPolicy θ) τ s a) := by
+  rw [grad_coord]
+  rw [(hasFDerivAt_VsoftDist M F hF τ hτ hr hγ₀ hγ₁ μ θ).fderiv]
+  exact dVsoftDist_single M F hF τ hτ hr hγ₀ hγ₁ μ θ s a
+
+/-- `d^π_μ(s) ≤ 1/(1−γ)`. -/
+theorem dinfDist_le_one_div (M : FiniteMDP S A) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (μ : Dist S) (s : S) : dinfDist M π μ s ≤ 1 / (1 - M.γ) := by
+  unfold dinfDist
+  calc ∑ s₀, μ s₀ * dinf M π s₀ s ≤ ∑ s₀, μ s₀ * (1 / (1 - M.γ)) :=
+        Finset.sum_le_sum fun s₀ _ =>
+          mul_le_mul_of_nonneg_left (dinf_le_one_div M hγ₀ hγ₁ π s₀ s) (μ.nonneg s₀)
+    _ = 1 / (1 - M.γ) := by rw [← Finset.sum_mul, μ.sum_eq_one, one_mul]
+
+end Lemma16Main
+
+/-! ### 3c. Lemma 16 itself -/
+
+section Lemma16Final
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-- **Mei's Lemma 16, per state**, with an explicit constant: along
+entropy-regularized softmax gradient ascent at step size `η > 0`, every action's
+probability at state `s` stays at or above `exp(|A|·L)/|A|`, where `L` is
+computed from the *initial* logits, the barrier level `−Kadv/τ` and the uniform
+per-step displacement `η·K₂/(1−γ)`. -/
+theorem lemma16_state (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
+    (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
+    (τ : ℝ) (hτ : 0 < τ) (hr : ∀ s a, |M.r s a| ≤ 1)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (μ : Dist S) (η : ℝ) (hη : 0 ≤ η)
+    (θ : ℕ → E S A)
+    (hstep : ∀ t, θ (t + 1)
+      = θ t + η • gradient (fun w => VsoftDist M (F.toPolicy w) τ μ) (θ t))
+    (s : S) (L : ℝ)
+    (hL1 : ∀ a, L ≤ centLogit (fun a' => θ 0 (s, a')) a)
+    (hL2 : L ≤ -softAdvBound A τ M.γ / τ
+              - η * (softStepBound A τ M.γ / (1 - M.γ))) :
+    ∀ t a, Real.exp ((Fintype.card A : ℝ) * L) / (Fintype.card A : ℝ)
+      ≤ (F.toPolicy (θ t) s) a := by
+  classical
+  set f : E S A → ℝ := fun w => VsoftDist M (F.toPolicy w) τ μ with hf
+  set u : ℕ → A → ℝ := fun t a => θ t (s, a) with hu
+  set g : ℕ → A → ℝ := fun t a => η * (gradient f (θ t)) (s, a) with hg
+  set δ : ℝ := η * (softStepBound A τ M.γ / (1 - M.γ)) with hδ
+  set lε : ℝ := -softAdvBound A τ M.γ / τ with hlε
+  have hγpos : (0:ℝ) < 1 - M.γ := by linarith
+  -- the policy at `θ t` is the softmax of `u t`
+  have hpol : ∀ t a, (F.toPolicy (θ t) s) a = (softmax (u t)) a := fun t a => hF _ _ _
+  have hpolpos : ∀ t a, 0 < (F.toPolicy (θ t) s) a := by
+    intro t a; rw [hpol]; exact softmax_pos _ a
+  -- Lemma 10 in coordinates
+  have hgrad : ∀ t a, (gradient f (θ t)) (s, a)
+      = dinfDist M (F.toPolicy (θ t)) μ s
+        * ((F.toPolicy (θ t) s) a * advSoft M (F.toPolicy (θ t)) τ s a) := by
+    intro t a
+    exact gradient_VsoftDist_coord M F hF τ hτ.le hr hγ₀ hγ₁ μ (θ t) s a
+  have hdnn : ∀ t, 0 ≤ dinfDist M (F.toPolicy (θ t)) μ s := fun t =>
+    dinfDist_nonneg M hγ₀ _ μ s
+  have hdle : ∀ t, dinfDist M (F.toPolicy (θ t)) μ s ≤ 1 / (1 - M.γ) := fun t =>
+    dinfDist_le_one_div M hγ₀ hγ₁ _ μ s
+  -- (i) the recursion in coordinates
+  have hurec : ∀ t a, u (t + 1) a = u t a + g t a := by
+    intro t a
+    simp only [hu, hg, hstep t]
+    rfl
+  -- (ii) the increments sum to zero
+  have hgsum : ∀ t, ∑ a, g t a = 0 := by
+    intro t
+    have : ∑ a, g t a
+        = η * dinfDist M (F.toPolicy (θ t)) μ s
+            * ∑ a, (F.toPolicy (θ t) s) a * advSoft M (F.toPolicy (θ t)) τ s a := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun a _ => by simp only [hg, hgrad t a]; ring
+    rw [this, sum_advSoft_self M _ τ hτ.le hr hγ₀ hγ₁ s, mul_zero]
+  -- (iii) the increments are uniformly bounded
+  have hgδ : ∀ t a, |g t a| ≤ δ := by
+    intro t a
+    have hK2 : |(F.toPolicy (θ t) s) a * advSoft M (F.toPolicy (θ t)) τ s a|
+        ≤ softStepBound A τ M.γ :=
+      abs_pi_advSoft_le M _ τ hτ.le hr hγ₀ hγ₁ s a (hpolpos t a)
+    have : |g t a| = η * (dinfDist M (F.toPolicy (θ t)) μ s
+        * |(F.toPolicy (θ t) s) a * advSoft M (F.toPolicy (θ t)) τ s a|) := by
+      simp only [hg, hgrad t a, abs_mul, abs_of_nonneg hη, abs_of_nonneg (hdnn t)]
+      try ring
+    rw [this, hδ]
+    have hK2nn : (0:ℝ) ≤ softStepBound A τ M.γ := le_trans (abs_nonneg _) hK2
+    have h1 : dinfDist M (F.toPolicy (θ t)) μ s
+        * |(F.toPolicy (θ t) s) a * advSoft M (F.toPolicy (θ t)) τ s a|
+        ≤ (1 / (1 - M.γ)) * softStepBound A τ M.γ := by
+      apply mul_le_mul (hdle t) hK2 (abs_nonneg _) (by positivity)
+    calc η * (dinfDist M (F.toPolicy (θ t)) μ s
+          * |(F.toPolicy (θ t) s) a * advSoft M (F.toPolicy (θ t)) τ s a|)
+        ≤ η * ((1 / (1 - M.γ)) * softStepBound A τ M.γ) :=
+          mul_le_mul_of_nonneg_left h1 hη
+      _ = η * (softStepBound A τ M.γ / (1 - M.γ)) := by field_simp
+  -- (iv) the barrier
+  have hbar : ∀ t a, (softmax (u t)) a ≤ Real.exp lε → 0 ≤ g t a := by
+    intro t a hsm
+    rw [← hpol] at hsm
+    have hlog : Real.log ((F.toPolicy (θ t) s) a) ≤ lε := by
+      have := Real.log_le_log (hpolpos t a) hsm
+      rwa [Real.log_exp] at this
+    have hadv : 0 ≤ advSoft M (F.toPolicy (θ t)) τ s a := by
+      have hge := advSoft_ge M (F.toPolicy (θ t)) τ hτ.le hr hγ₀ hγ₁ s a
+      have : τ * Real.log ((F.toPolicy (θ t) s) a) ≤ τ * lε :=
+        mul_le_mul_of_nonneg_left hlog hτ.le
+      have hτlε : τ * lε = -softAdvBound A τ M.γ := by
+        rw [hlε]; field_simp
+      linarith [hge, hτlε.le, hτlε.ge]
+    show 0 ≤ η * (gradient f (θ t)) (s, a)
+    rw [hgrad t a]
+    exact mul_nonneg hη (mul_nonneg (hdnn t) (mul_nonneg (hpolpos t a).le hadv))
+  -- assemble
+  have hcent := centLogit_ge_of_barrier u g δ lε L hurec hgsum hgδ hbar hL1 (by
+    simpa [hδ, hlε] using hL2)
+  intro t a
+  rw [hpol t a]
+  exact softmax_ge_of_centLogit_ge (u t) L (hcent t) a
+
+
+/-- **MEI'S LEMMA 16 — `c := inf_{t≥1} min_{s,a} π_{θ_t}(a|s) > 0`.**
+
+VERBATIM:
+
+> **Lemma 16.** Using Algorithm 1 with the entropy regularized objective, we
+> have `c := inf_{t≥1} min_{s,a} π_{θ_t}(a|s) > 0`.
+
+Stated as `∃ c, 0 < c ∧ ∀ t s a, c ≤ π_{θ_t}(a|s)` — an existential positive
+uniform floor, which is the form `Ent5.soft_lojasiewicz` consumes. The bound
+holds for **all** `t ≥ 0`, not just `t ≥ 1`.
+
+The step size `η` is an arbitrary non-negative real: nothing about Mei's
+specific `η = (1−γ)³/(8 + τ(4 + 8 log A))` is used, only that the step is a
+non-negative multiple of the gradient. -/
+theorem soft_c_positive (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
+    (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
+    (τ : ℝ) (hτ : 0 < τ) (hr : ∀ s a, |M.r s a| ≤ 1)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (μ : Dist S) (η : ℝ) (hη : 0 ≤ η)
+    (θ : ℕ → E S A)
+    (hstep : ∀ t, θ (t + 1)
+      = θ t + η • gradient (fun w => VsoftDist M (F.toPolicy w) τ μ) (θ t)) :
+    ∃ c : ℝ, 0 < c ∧ ∀ t s a, c ≤ (F.toPolicy (θ t) s) a := by
+  classical
+  -- the smallest initial centred logit
+  obtain ⟨p, -, hp⟩ := Finset.exists_min_image (univ : Finset (S × A))
+    (fun p => centLogit (fun a' => θ 0 (p.1, a')) p.2) univ_nonempty
+  set L0 : ℝ := centLogit (fun a' => θ 0 (p.1, a')) p.2 with hL0
+  set Lb : ℝ := -softAdvBound A τ M.γ / τ
+                  - η * (softStepBound A τ M.γ / (1 - M.γ)) with hLb
+  set L : ℝ := min L0 Lb with hLdef
+  refine ⟨Real.exp ((Fintype.card A : ℝ) * L) / (Fintype.card A : ℝ), ?_, ?_⟩
+  · have : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+    positivity
+  · intro t s a
+    refine lemma16_state M F hF τ hτ hr hγ₀ hγ₁ μ η hη θ hstep s L ?_ ?_ t a
+    · intro a'
+      exact le_trans (min_le_left _ _) (hp (s, a') (mem_univ _))
+    · exact min_le_right _ _
+end Lemma16Final
+
+/-! ## 4. Smoothness of the entropy-regularized objective `Ṽ^{π_θ}(μ)`
+
+`Ṽ = V + τ·ℍ` (`Ent5.VsoftDisc_split`), so the derivative of `θ ↦ Ṽ^{π_θ}(μ)` is
+`GJ + τ·(∑_s μ(s)·Hinf)` and its Lipschitz constant is the sum of the two
+constants: `8/(1−γ)³` from `Mei4C.GJ_lipschitz` (AKM Lemma E.4) and `τ·entBeta`
+from `Ent3.Hinf_lipschitz` (Lemma 14).
+
+**THE CONSTANT DISCREPANCY, AND WHY IT BLOCKS THEOREM 6.**
+
+The constant obtained is
+
+  `softBeta A τ γ = (8 + τ·(2 + 1/e + 17 log A))/(1−γ)³`,
+
+whereas Mei's Theorem 6 pins the step size at `η = (1−γ)³/(8 + τ(4 + 8 log A))`
+— that is, at `1/β_paper` with `β_paper = (8 + τ(4 + 8 log A))/(1−γ)³`. The
+ascent lemma (`VecRate.vec_ascent_step_gain`, Mei's Lemma 18) needs
+`η ≤ 1/β`, and here
+
+  `1/β_ours ≤ η = 1/β_paper  ⟺  β_paper ≤ β_ours  ⟺  4 + 8 log A ≤ 2 + 1/e + 17 log A`
+
+which is **false in the direction we need**: `β_paper < β_ours` whenever
+`9 log A > 2 − 1/e ≈ 1.632`, i.e. whenever `|A| ≥ 2`. So the frozen `η` is
+*larger* than `1/β_ours`, and the ascent lemma does not apply. Even the weaker
+"any improvement at all" range `η < 2/β_ours` fails once `τ · log A > 8 + 5.63 τ`.
+
+This is the inherited `Ent2` slack (`entL`'s `5 log A` vs Mei's Eq. (469)
+`3(1 + log A)`, plus the `12 log A` fixed-point slack in `DWH_lipschitz`), not a
+defect of anything in this file. It is reported, not adjusted. -/
+
+section SoftSmooth
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-- `β` for the entropy-regularized objective: `(8 + τ·entBetaNum)/(1−γ)³`,
+where `entBetaNum = 2 + 1/e + 17 log A` is this repo's Lemma 14 numerator. -/
+noncomputable def softBeta (A : Type*) [Fintype A] (τ γ : ℝ) : ℝ :=
+  8 / (1 - γ) ^ 3 + τ * entBeta (A := A) γ
+
+/-- The Fréchet derivative of `θ ↦ Ṽ^{π_θ}(μ)`, as `GJ + τ·(μ-average of Hinf)`. -/
+noncomputable def GJsoft (M : FiniteMDP S A) (τ : ℝ) (μ : Dist S) (θ : E S A) :
+    E S A →L[ℝ] ℝ :=
+  GJ M μ θ + τ • ∑ s : S, μ s • Hinf M θ s
+
+/-- `Ṽ^{π_θ}(μ) = V^{π_θ}(μ) + τ·∑_s μ(s)·ℍ(s, π_θ)`. -/
+theorem VsoftDist_split (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (μ : Dist S) :
+    VsoftDist M π τ μ
+      = VinfDist M π μ + τ * ∑ s, μ s * discEntropy M π s := by
+  unfold VsoftDist VinfDist
+  rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun s _ => by
+    rw [VsoftDisc_split M π τ hr hγ₀ hγ₁ s]; ring
+
+/-- `θ ↦ Ṽ^{π_θ}(μ)` is Fréchet differentiable with derivative `GJsoft`. -/
+theorem hasFDerivAt_VsoftDist_split (M : FiniteMDP S A) (F : VecPolicy S A (E S A))
+    (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
+    (τ : ℝ) (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (μ : Dist S) (θ : E S A) :
+    HasFDerivAt (fun w : E S A => VsoftDist M (F.toPolicy w) τ μ) (GJsoft M τ μ θ) θ := by
+  have hV : HasFDerivAt (fun w : E S A => VinfDist M (F.toPolicy w) μ) (GJ M μ θ) θ :=
+    hasFDerivAt_Jmu M F hF hr hγ₀ hγ₁ μ θ
+  have hH : HasFDerivAt (fun w : E S A => ∑ s, μ s * discEntropy M (F.toPolicy w) s)
+      (∑ s : S, μ s • Hinf M θ s) θ := by
+    have hstep : ∀ s ∈ (univ : Finset S), HasFDerivAt
+        (fun w : E S A => μ s * discEntropy M (F.toPolicy w) s)
+        (μ s • Hinf M θ s) θ := by
+      intro s _
+      have h0 := (hasFDeriv_discEntropy M F hF hγ₀ hγ₁ θ s).const_mul (μ s)
+      exact h0
+    have hsum := HasFDerivAt.sum hstep
+    have hfn : (∑ s ∈ (univ : Finset S), fun w : E S A => μ s * discEntropy M (F.toPolicy w) s)
+        = fun w : E S A => ∑ s, μ s * discEntropy M (F.toPolicy w) s := by
+      funext w; simp [Finset.sum_apply]
+    rw [hfn] at hsum
+    exact hsum
+  have hkey := hV.add (HasFDerivAt.const_smul (c := τ) hH)
+  have heq : (fun w : E S A => VsoftDist M (F.toPolicy w) τ μ)
+      = fun w : E S A => VinfDist M (F.toPolicy w) μ
+          + τ • ∑ s, μ s * discEntropy M (F.toPolicy w) s := by
+    funext w
+    rw [VsoftDist_split M _ τ hr hγ₀ hγ₁ μ]
+    simp
+  rw [heq]
+  exact hkey
+
+/-- **The gradient map of `Ṽ^{π_θ}(μ)` is `softBeta`-Lipschitz.** -/
+theorem GJsoft_lipschitz (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 ≤ τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (μ : Dist S) (θ₁ θ₂ : E S A) :
+    ‖GJsoft M τ μ θ₁ - GJsoft M τ μ θ₂‖ ≤ softBeta A τ M.γ * ‖θ₁ - θ₂‖ := by
+  classical
+  have hHdiff : (∑ s : S, μ s • Hinf M θ₁ s) - ∑ s : S, μ s • Hinf M θ₂ s
+      = ∑ s : S, μ s • (Hinf M θ₁ s - Hinf M θ₂ s) := by
+    rw [← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun s _ => (smul_sub (μ s) (Hinf M θ₁ s) (Hinf M θ₂ s)).symm
+  have hH : ‖(∑ s : S, μ s • Hinf M θ₁ s) - ∑ s : S, μ s • Hinf M θ₂ s‖
+      ≤ entBeta (A := A) M.γ * ‖θ₁ - θ₂‖ := by
+    rw [hHdiff]
+    refine le_trans (norm_sum_le _ _) ?_
+    calc ∑ s : S, ‖μ s • (Hinf M θ₁ s - Hinf M θ₂ s)‖
+        ≤ ∑ _s : S, μ _s * (entBeta (A := A) M.γ * ‖θ₁ - θ₂‖) := by
+          refine Finset.sum_le_sum fun s _ => ?_
+          rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (μ.nonneg s)]
+          exact mul_le_mul_of_nonneg_left (Hinf_lipschitz M hγ₀ hγ₁ θ₁ θ₂ s) (μ.nonneg s)
+      _ = entBeta (A := A) M.γ * ‖θ₁ - θ₂‖ := by
+          rw [← Finset.sum_mul, μ.sum_eq_one, one_mul]
+  have hV := GJ_lipschitz M hr hγ₀ hγ₁ μ θ₁ θ₂
+  have hsplit : GJsoft M τ μ θ₁ - GJsoft M τ μ θ₂
+      = (GJ M μ θ₁ - GJ M μ θ₂)
+        + τ • ((∑ s : S, μ s • Hinf M θ₁ s) - ∑ s : S, μ s • Hinf M θ₂ s) := by
+    unfold GJsoft; rw [smul_sub]; abel
+  rw [hsplit]
+  refine le_trans (norm_add_le _ _) ?_
+  have hτnorm : ‖τ • ((∑ s : S, μ s • Hinf M θ₁ s) - ∑ s : S, μ s • Hinf M θ₂ s)‖
+      = τ * ‖(∑ s : S, μ s • Hinf M θ₁ s) - ∑ s : S, μ s • Hinf M θ₂ s‖ := by
+    rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hτ]
+  rw [hτnorm]
+  have := mul_le_mul_of_nonneg_left hH hτ
+  unfold softBeta
+  nlinarith [hV, this]
+
+end SoftSmooth
+end Proofs
+end PolicyGradient

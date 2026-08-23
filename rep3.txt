@@ -1,0 +1,10 @@
+  have hH : HasFDerivAt (fun w : E S A => ∑ s, μ s * discEntropy M (F.toPolicy w) s)
+      (∑ s : S, μ s • Hinf M θ s) θ := by
+    have hstep : ∀ s : S, HasFDerivAt
+        (fun w : E S A => μ s * discEntropy M (F.toPolicy w) s)
+        (μ s • Hinf M θ s) θ := by
+      intro s
+      simpa [smul_eq_mul] using
+        ((hasFDeriv_discEntropy M F hF hγ₀ hγ₁ θ s).const_smul (μ s))
+    exact HasFDerivAt.sum (fun s _ => hstep s)
+  have hkey := hV.add (HasFDerivAt.const_smul (c := τ) hH)
