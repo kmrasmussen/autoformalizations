@@ -1,6 +1,0 @@
-
-/-! ## 4. The coordinate readoff — Mei's Lemma 10
-
-Testing the Fréchet derivative against `EuclideanSpace.single (s,a) 1` extracts
-the partial derivative `∂/∂θ(s,a)`. The entropy rung is exactly what upgrades
-`dg`'s centered `Q̃` to the **soft** advantage. -/
