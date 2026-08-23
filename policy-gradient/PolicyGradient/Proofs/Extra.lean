@@ -74,3 +74,4 @@ land. -/
 end Proofs
 end PolicyGradient
 
+import PolicyGradient.Proofs.Conv7
