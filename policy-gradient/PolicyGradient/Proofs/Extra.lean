@@ -12,6 +12,7 @@ import PolicyGradient.Proofs.Conv5
 import PolicyGradient.Proofs.Conv6
 import PolicyGradient.Proofs.DgLip
 import PolicyGradient.Proofs.Dirac
+import PolicyGradient.Proofs.Ent2
 import PolicyGradient.Proofs.Entropy
 import PolicyGradient.Proofs.G1
 import PolicyGradient.Proofs.G1Agg
@@ -41,7 +42,6 @@ import PolicyGradient.Proofs.ResidFinal
 import PolicyGradient.Proofs.Soft
 import PolicyGradient.Proofs.VecRate
 import PolicyGradient.Proofs.VecStep
-import PolicyGradient.Proofs.Ent2
 
 /-!
 # Proofs/Extra.lean — additional proof modules
