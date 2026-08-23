@@ -1,0 +1,16 @@
+theorem sum_centLogit (u : A → ℝ) : ∑ a, centLogit u a = 0 := by
+  have hK : ((Fintype.card A : ℝ)) ≠ 0 := by
+    have : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+    exact ne_of_gt this
+  unfold centLogit
+  rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_div_cancel₀ _ hK, sub_self]
+
+theorem softmax_centLogit (u : A → ℝ) (a : A) :
+    (softmax (centLogit u)) a = (softmax u) a := by
+  set c : ℝ := (∑ a', u a') / (Fintype.card A : ℝ) with hc
+  have hce : ∀ b, centLogit u b = u b + (-c) := by intro b; unfold centLogit; ring
+  simp only [softmax_apply, hce, Real.exp_add]
+  rw [← Finset.sum_mul, mul_comm (Real.exp (u a)) (Real.exp (-c)),
+    mul_comm (∑ a', Real.exp (u a')) (Real.exp (-c)),
+    mul_div_mul_left _ _ (ne_of_gt (Real.exp_pos (-c)))]

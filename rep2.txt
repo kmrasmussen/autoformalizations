@@ -1,0 +1,52 @@
+theorem softmax_ge_of_centLogit_ge (u : A → ℝ) (L : ℝ)
+    (hL : ∀ a, L ≤ centLogit u a) (a : A) :
+    Real.exp ((Fintype.card A : ℝ) * L) / (Fintype.card A : ℝ) ≤ (softmax u) a := by
+  classical
+  have hK : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+  -- every centred logit is at most `-(|A|-1)·L`, since the family sums to zero
+  have hub : ∀ b, centLogit u b ≤ -((Fintype.card A : ℝ) - 1) * L := by
+    intro b
+    have hsplit : ∑ a', centLogit u a'
+        = centLogit u b + ∑ a' ∈ univ.erase b, centLogit u a' := by
+      rw [← Finset.sum_erase_add _ _ (mem_univ b)]; ring
+    have hrest : ((Fintype.card A : ℝ) - 1) * L
+        ≤ ∑ a' ∈ univ.erase b, centLogit u a' := by
+      calc ((Fintype.card A : ℝ) - 1) * L
+          = ((univ.erase b).card : ℝ) * L := by
+            rw [Finset.card_erase_of_mem (mem_univ b), Finset.card_univ]
+            have h1 : (1:ℕ) ≤ Fintype.card A := Fintype.card_pos
+            rw [Nat.cast_sub h1]; norm_num
+        _ ≤ ∑ _a' ∈ univ.erase b, L := by
+            rw [Finset.sum_const, nsmul_eq_mul]
+        _ ≤ ∑ a' ∈ univ.erase b, centLogit u a' :=
+            Finset.sum_le_sum fun a' _ => hL a'
+    have hz := sum_centLogit u
+    rw [hsplit] at hz
+    linarith
+  rw [← softmax_centLogit u a, softmax_apply, div_le_div_iff₀ hK (softmax_denom_pos _)]
+  have hden : ∑ a', Real.exp (centLogit u a')
+      ≤ (Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L) := by
+    calc ∑ a', Real.exp (centLogit u a')
+        ≤ ∑ _a' : A, Real.exp (-((Fintype.card A : ℝ) - 1) * L) :=
+          Finset.sum_le_sum fun a' _ => Real.exp_le_exp.mpr (hub a')
+      _ = (Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L) := by
+          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hkey : Real.exp ((Fintype.card A : ℝ) * L)
+      * ((Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L))
+      = Real.exp L * (Fintype.card A : ℝ) := by
+    rw [show Real.exp ((Fintype.card A : ℝ) * L)
+        * ((Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L))
+      = (Real.exp ((Fintype.card A : ℝ) * L)
+          * Real.exp (-((Fintype.card A : ℝ) - 1) * L)) * (Fintype.card A : ℝ) by ring,
+      ← Real.exp_add]
+    congr 2
+    ring
+  calc Real.exp ((Fintype.card A : ℝ) * L) * ∑ a', Real.exp (centLogit u a')
+      ≤ Real.exp ((Fintype.card A : ℝ) * L)
+          * ((Fintype.card A : ℝ) * Real.exp (-((Fintype.card A : ℝ) - 1) * L)) :=
+        mul_le_mul_of_nonneg_left hden (Real.exp_pos _).le
+    _ = Real.exp L * (Fintype.card A : ℝ) := hkey
+    _ ≤ Real.exp (centLogit u a) * (Fintype.card A : ℝ) :=
+        mul_le_mul_of_nonneg_right (Real.exp_le_exp.mpr (hL a)) hK.le
+
+end Barrier
