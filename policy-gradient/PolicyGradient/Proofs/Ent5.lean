@@ -616,6 +616,35 @@ theorem dVsoftDist_single (M : FiniteMDP S A)
   rw [Finset.sum_ite_eq' univ s (fun _ => dinfDist M (F.toPolicy θ) μ s
     * ((F.toPolicy θ s) a * advSoft M (F.toPolicy θ) τ s a))]
   simp
+
+/-! ## 5. Towards Mei's Eq. (536) — `advSoft` versus `zetaSoft`
+
+`soft_lojasiewicz_of_grad` (Ent4) takes Mei's Eq. (536) as its `hgrad`
+hypothesis, phrased through `zetaSoft`, his `ζ_θ(s)`. Lemma 10 is phrased through
+`advSoft`, his `Ã`. The two are the **same vector under two different
+centerings**: `zetaSoft` subtracts the *uniform* mean over actions, while
+`advSoft` subtracts `Ṽ^π(s)` and shifts by `τ log ∑ exp`. Their difference is
+therefore constant in `a`, which is the fact Eq. (534) uses (via his Lemma 22,
+`H(π)1 = 0`: the softmax Jacobian annihilates constants). -/
+
+/-- **`advSoft` and `zetaSoft` differ by a quantity constant in `a`.**
+
+`log π_θ(a|s) = θ(s,a) − log ∑_{a'} exp θ(s,a')` under the tabular softmax, so
+the `a`-dependence of `Ã^π(s,a)` and of `ζ_θ(s,a)` is the same function
+`Q̃^π(s,a) − τ·θ(s,a)`; everything else is an `a`-independent shift. -/
+theorem advSoft_sub_zetaSoft (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ)
+    (w : S → A → ℝ) (hw : ∀ s a, (π s) a = softmax (fun a' => w s a') a)
+    (s : S) (a : A) :
+    advSoft M π τ s a - zetaSoft M π τ w s a
+      = (∑ a', (QsoftDisc M π τ s a' - τ * w s a')) / (Fintype.card A : ℝ)
+        + τ * Real.log (∑ a', Real.exp (w s a')) - VsoftDisc M π τ s := by
+  unfold advSoft zetaSoft
+  have hlog : Real.log ((π s) a) = w s a - Real.log (∑ a', Real.exp (w s a')) := by
+    rw [hw s a, softmax_apply]
+    rw [Real.log_div (ne_of_gt (Real.exp_pos _))
+      (ne_of_gt (softmax_denom_pos (fun a' => w s a'))), Real.log_exp]
+  rw [hlog]
+  ring
 end Ent5
 
 end Proofs
