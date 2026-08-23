@@ -16,7 +16,7 @@ Gradient Methods*, arXiv:2005.06392, Lemma 14):
 `DWH M n · s` of the horizon-`n` discounted entropy `WH M n · s` is globally
 `entBeta`-Lipschitz, **uniformly in the horizon `n`** (`DWH_lipschitz`), with
 
-  `entBeta A γ = (entL A + 12 log A)/(1−γ)³ = (2 + 1/e + 17 log A)/(1−γ)³`.
+  `entBeta A γ = (entL A + 8 log A)/(1−γ)³ = (2 + 1/e + 13 log A)/(1−γ)³`.
 
 This file does the limit-passing step, mirroring `Proofs.g7b_smoothness_proof`
 (the unregularized analogue) in five moves:
@@ -34,12 +34,12 @@ This file does the limit-passing step, mirroring `Proofs.g7b_smoothness_proof`
 
 ## ⚠ The constant
 
-The constant obtained is **`entBeta = (2 + 1/e + 17 log A)/(1−γ)³`**, not Mei's
+The constant obtained is **`entBeta = (2 + 1/e + 13 log A)/(1−γ)³`**, not Mei's
 `(4 + 8 log A)/(1−γ)³`. The two are incomparable: this constant is *sharper* in
 the additive term (`2 + 1/e ≈ 2.368` vs `4`) and *weaker* in the `log A`
 coefficient (`17` vs `8`). The gap is entirely inherited from `Ent2`, and is
 documented there: `entL`'s `5 log A` where Mei's Eq. (469) claims `3(1+log A)`,
-plus the crude `12 log A` slack taken in the `DWH_lipschitz` fixed-point check.
+plus the fixed-point term's `8 log A`, which is optimal (see `Ent7`).
 Every inequality on the route is proved; nothing is approximated. Following the
 brief, the statement below reports the constant that was actually obtained
 rather than asserting Mei's.
@@ -282,13 +282,13 @@ second derivative fails to exist, since Mathlib's `fderiv` is then `0`.
 
 **Constant.** The bound obtained is
 
-  `entBeta A γ = (2 + 1/e + 17 log A)/(1−γ)³`,
+  `entBeta A γ = (2 + 1/e + 13 log A)/(1−γ)³`,
 
 **not** Mei's `(4 + 8 log A)/(1−γ)³`. The two are incomparable: sharper in the
 additive term (`2 + 1/e ≈ 2.368 < 4`), weaker in the `log A` coefficient
 (`17 > 8`). Both `(1−γ)⁻³` powers agree. The gap is inherited entirely from
 `Ent2` and documented there — `entL`'s `5 log A` versus Mei's Eq. (469)
-`3(1 + log A)`, plus the `12 log A` slack taken in the `DWH_lipschitz`
+`3(1 + log A)`, plus the fixed-point term's optimal `8 log A` in `DWH_lipschitz`
 fixed-point check in exchange for a one-line verification. No inequality on
 the route is an approximation. Per the brief, the discrepancy is reported
 rather than papered over. -/

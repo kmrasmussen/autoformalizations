@@ -24,7 +24,7 @@ then assembles Theorem 6 as far as the repo's constants allow.
 3. **`soft_c_positive`** — **Mei's Lemma 16**: `∃ c > 0, ∀ t s a, c ≤ π_{θ_t}(a|s)`
    along ascent at *any* step size `η ≥ 0`.
 4. **`GJsoft_lipschitz`** — the entropy-regularized objective's gradient map is
-   `softBeta = (8 + τ(2 + 1/e + 17 log A))/(1−γ)³`-Lipschitz.
+   `softBeta = (8 + τ(2 + 1/e + 13 log A))/(1−γ)³`-Lipschitz.
 5. **`vec_ascent_step_gain'` / `vec_geo_step` / `geo_decay_exp`** — the geometric
    rate spine, which `VecRate` does not have (it has only the `O(1/T)` one).
 6. **`soft_geometric_rate_mu`** and **`mei_theorem6_of_step`** — Theorem 6.
@@ -64,11 +64,11 @@ does not**, and neither is removable from this repo's current inputs:
 **(A) The pinned step size is inadmissible for this repo's Lemma 14 constant.**
 The ascent lemma needs `η ≤ 1/β`. Mei pins
 `η = (1−γ)³/(8 + τ(4 + 8 log A)) = 1/β_paper`. Here
-`β_ours = (8 + τ(2 + 1/e + 17 log A))/(1−γ)³ > β_paper` as soon as
+`β_ours = (8 + τ(2 + 1/e + 13 log A))/(1−γ)³ > β_paper` as soon as
 `9 log A > 2 − 1/e ≈ 1.632`, i.e. for **every `|A| ≥ 2`**. So `η > 1/β_ours` and
 the ascent lemma does not fire. Even the weaker "any improvement" range
 `η < 2/β_ours` fails once `τ·log A > 8 + 5.63 τ`. This is the *inherited* `Ent2`
-slack (`entL`'s `5 log A` vs Mei Eq. (469) `3(1 + log A)`, plus the `12 log A`
+slack (`entL`'s `5 log A` vs Mei Eq. (469) `3(1 + log A)`, plus the optimal `8 log A`
 fixed-point slack in `DWH_lipschitz`) — reported, not adjusted, per the brief.
 `hηβ : η ≤ 1 / softBeta A τ M.γ` is exactly the missing side condition.
 
@@ -90,6 +90,13 @@ Dirac (so `‖1/μ‖_∞ = 1`), and `θ_0 = (−N, 0)` for large `N`. Then
 refutation would need `VsoftDisc`/`VsoftStarDisc` evaluated on that MDP plus the
 gradient at `θ_0`; it is **not** carried out here — the claim is stated as an
 analysis, not as a theorem.
+
+**UPDATE (see `Proofs/Ent7.lean`).** `Goal.mei_theorem6` has since been
+repaired to carry Mei's Assumption 1 verbatim (`0 ≤ r`, `r ≤ 1`), and
+`Ent7.mei_theorem6_of_step'` **discharges `hγhalf`** using `Ṽ ≥ 0`
+(`Ent7.VsoftDisc_nonneg`, Mei Eq. 552). The `(B)` analysis below is retained as
+the record of why the *old* binder made the statement false. `hηβ` remains —
+and `Ent7` §3 shows the residual gap is structural, not arithmetic slack.
 
 **Consequence for `Goal.mei_theorem6`: it is NOT closed by this file.**
 `mei_theorem6_of_step` is argument-for-argument the frozen statement plus
@@ -699,14 +706,14 @@ from `Ent3.Hinf_lipschitz` (Lemma 14).
 
 The constant obtained is
 
-  `softBeta A τ γ = (8 + τ·(2 + 1/e + 17 log A))/(1−γ)³`,
+  `softBeta A τ γ = (8 + τ·(2 + 1/e + 13 log A))/(1−γ)³`,
 
 whereas Mei's Theorem 6 pins the step size at `η = (1−γ)³/(8 + τ(4 + 8 log A))`
 — that is, at `1/β_paper` with `β_paper = (8 + τ(4 + 8 log A))/(1−γ)³`. The
 ascent lemma (`VecRate.vec_ascent_step_gain`, Mei's Lemma 18) needs
 `η ≤ 1/β`, and here
 
-  `1/β_ours ≤ η = 1/β_paper  ⟺  β_paper ≤ β_ours  ⟺  4 + 8 log A ≤ 2 + 1/e + 17 log A`
+  `1/β_ours ≤ η = 1/β_paper  ⟺  β_paper ≤ β_ours  ⟺  4 + 8 log A ≤ 2 + 1/e + 13 log A`
 
 which is **false in the direction we need**: `β_paper < β_ours` whenever
 `9 log A > 2 − 1/e ≈ 1.632`, i.e. whenever `|A| ≥ 2`. So the frozen `η` is
@@ -714,7 +721,7 @@ which is **false in the direction we need**: `β_paper < β_ours` whenever
 "any improvement at all" range `η < 2/β_ours` fails once `τ · log A > 8 + 5.63 τ`.
 
 This is the inherited `Ent2` slack (`entL`'s `5 log A` vs Mei's Eq. (469)
-`3(1 + log A)`, plus the `12 log A` fixed-point slack in `DWH_lipschitz`), not a
+`3(1 + log A)`, plus the optimal `8 log A` fixed-point slack in `DWH_lipschitz`), not a
 defect of anything in this file. It is reported, not adjusted. -/
 
 section SoftSmooth
@@ -723,7 +730,7 @@ variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
 variable [Nonempty S] [Nonempty A]
 
 /-- `β` for the entropy-regularized objective: `(8 + τ·entBetaNum)/(1−γ)³`,
-where `entBetaNum = 2 + 1/e + 17 log A` is this repo's Lemma 14 numerator. -/
+where `entBetaNum = 2 + 1/e + 13 log A` is this repo's Lemma 14 numerator. -/
 noncomputable def softBeta (A : Type*) [Fintype A] (τ γ : ℝ) : ℝ :=
   8 / (1 - γ) ^ 3 + τ * entBeta (A := A) γ
 

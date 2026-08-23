@@ -897,7 +897,7 @@ The chain below yields, writing `c = min_{s,a} π_θ(a|s)` and
 
 — **the paper's constant exactly**, `√(2τ)/√S`, with no discrepancy. This is
 worth flagging against the file's two known constant mismatches (Theorem 4's
-effective `(1−γ)⁸`, Lemma 14's `17 log A`): here the `1/2` in Lemma 27 is sharp
+effective `(1−γ)⁸`, Lemma 14's `13 log A`): here the `1/2` in Lemma 27 is sharp
 (Hoeffding is tight for the two-point distribution), the Cauchy–Schwarz steps are
 sharp, and nothing along the route is slackened. The `(1−γ)` powers do not appear
 because this repo's `dinf` is unnormalized (see `Target.mismatchCoeff`'s
@@ -1097,7 +1097,7 @@ decomposition). Following the repo's `_of_` idiom (`g1_lojasiewicz_of_greedy`,
 than a silent assumption.
 
 **Constant: the paper's, exactly.** `√(2τ)/√S`, with no discrepancy — unlike
-Theorem 4's effective `(1−γ)⁸` and Lemma 14's `17 log A`. Every step is sharp:
+Theorem 4's effective `(1−γ)⁸` and Lemma 14's `13 log A`. Every step is sharp:
 Lemma 27's `1/2` is Hoeffding's, which is tight at the two-point distribution;
 both Cauchy–Schwarz applications are equalities on aligned vectors. The `(1−γ)`
 powers of the paper's display are absent because this repo's `dinf` is

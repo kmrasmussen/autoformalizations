@@ -1,0 +1,179 @@
+Recursion requirement (from hkey), with L=log A, g=gamma, u=1-g, E=entL, B=(E+c*L)/u^3:
+   E + g*( 4L/u + 2D + 2D + B ) <= B,  D = 2L/u^2
+=> E + g*(4L/u + 8L/u^2) + g*B <= B
+=> E + g*(4L/u + 8L/u^2) <= (1-g)*B = u*B = (E + c*L)/u^2
+Multiply by u^2:
+   E*u^2 + g*(4L*u + 8L) <= E + c*L
+=> c*L >= E*(u^2 - 1) + 4*g*L*u + 8*g*L
+=> c*L >= -E*g*(2-g) + 4*g*L*(1-g) + 8*g*L
+Since E>=0 and the -E term only helps, sufficient:
+   c*L >= 4*g*L*(1-g) + 8*g*L   for all g in [0,1)
+RHS/L = 4g(1-g) + 8g. At g->1: 0 + 8 = 8. Derivative: 4-8g+8 = 12-8g >0, so increasing on [0,1].
+Max over g in [0,1) is at g->1: -> 8.  sup = 8, NOT attained.
+So c = 8 SUFFICES (strict sup, and with E>=0 slack it is comfortable).
+Actually check: need 4g(1-g)+8g <= 8 i.e. 4g -4g^2 +8g <=8 i.e. -4g^2+12g-8<=0 i.e. 4(g^2-3g+2)>=0 i.e. 4(g-1)(g-2)>=0. For g<1: (g-1)<0,(g-2)<0 => product>0. TRUE. Equality only at g=1 or g=2.
+=> c = 8 works exactly. The 12 was pure slack; 8 is the true minimum on this route (tight as g->1).
+
+Check P(g) = 8 - 8g - 4g(1-g)^2 - 8g(1-g) on [0,1):
+ = 8 - 8g - 4g(1-2g+g^2) - 8g + 8g^2
+ = 8 - 8g - 4g + 8g^2 - 4g^3 - 8g + 8g^2
+ = 8 - 20g + 16g^2 - 4g^3
+ = 4*(2 - 5g + 4g^2 - g^3) = -4*(g^3 - 4g^2 + 5g - 2) = -4*(g-1)^2*(g-2) = 4*(g-1)^2*(2-g)
+ >= 0 for g<=2.  TRUE on [0,1). Good -- factors as 4(1-g)^2(2-g).
+
+=== entL analysis ===
+c_b = p_b*(-log p_b - H),  |c_b| <= K = 1/e + L  (linf),  sum|c_b| <= 2L (l1).
+Current: ||c||_2 <= ||c||_1 <= 2L.
+Sharper: ||c||_2^2 = sum c_b^2 <= max|c_b| * sum|c_b| <= K * 2L.
+So ||c||_2 <= sqrt(2*K*L) = sqrt(2L(1/e + L)).
+For large L this ~ sqrt(2)*L = 1.414L < 2L. Good but still O(L).
+
+Pieces:
+ u: (K+1) = 1 + 1/e + L
+ v: (||c||_2 + ||p||_2) <= ||c||_2 + 1
+ z: ||c||_2
+entL = (1 + 1/e + L) + (||c||_2 + 1) + ||c||_2 = 2 + 1/e + L + 2*||c||_2
+
+With ||c||_2 <= 2L:  entL = 2 + 1/e + 5L.   (current)
+With ||c||_2 <= sqrt(2L(1/e+L)): entL = 2+1/e+L+2*sqrt(2L(1/e+L)) -- NOT of the form a+b*L,
+ and asymptotically 2+1/e+L+2*sqrt(2)*L = 2+1/e+3.83L. Better than 5L but not <= 3L.
+
+TARGET: total beta coefficient must be <= 8.
+ total = (entL's L-coefficient) + 8 (fixed point).
+ So we need entL's L-coefficient <= 0 ?!  That is IMPOSSIBLE -- entL has at least
+ the u-piece's L (from ||c||_inf = K = 1/e + L), which is unavoidable.
+
+WAIT. Recheck: entBeta = (entL + 8L)/(1-g)^3 with entL = 2+1/e+kL
+ => entBeta = (2 + 1/e + (k+8)L)/(1-g)^3.
+ Mei's beta_paper = (8 + tau*(4 + 8 log A))/(1-g)^3 -- but note the '8 +' is the
+ UNREGULARIZED part, and tau*(4+8logA) is the entropy part.
+ So the entropy coefficient budget is 8 log A, matching k+8 <= 8 => k <= 0. IMPOSSIBLE?
+
+Need to check how softBeta assembles entBeta with the 8/(1-g)^3 term.
+
+=== BUDGET, PRECISELY ===
+softBeta = 8/(1-g)^3 + tau*entBeta,  entBeta = (entL + c_fp*L)/(1-g)^3
+beta_paper = (8 + tau*(4 + 8L))/(1-g)^3 = 8/(1-g)^3 + tau*(4+8L)/(1-g)^3
+So need: entL + c_fp*L <= 4 + 8L.
+We proved c_fp = 8 is the MINIMUM for the fixed point (sup over g->1 is exactly 8L).
+=> need entL <= 4 + 0*L, i.e. entL must have ZERO log A coefficient.
+
+But entL is the Lipschitz constant of the entropy gradient map. Mei's own
+constant for this SAME object is 3(1+log A) = 3 + 3 log A -- L-coefficient 3, not 0.
+
+*** So even with Mei's OWN Eq. (469) constant substituted verbatim, the total is
+    entL_mei + 8L = 3 + 3L + 8L = 3 + 11L  >  4 + 8L  for L > 1/3, i.e. |A| >= 2.
+    (log 2 = 0.693 > 1/3.)
+
+CONCLUSION: Mei's Lemma 14 claim (4 + 8 log A) is NOT reachable by composing
+his own Eq. (469) with his own recursion. There is an inconsistency in the paper.
+
+=== MEI'S OWN ARITHMETIC, Eqs. (494)-(497) ===
+He bounds (with u=1-g, L=log A):
+  2g^2 * 4L/u^3  +  g * 6L/u^2  +  2g * 4L/u^2  +  3(1+L)/u
+and claims this is <= 3/u^3 + 8L/u^3  <= (4 + 8L)/u^3.
+
+Check the log A coefficient, bounding g<=1 and 1/u^k <= 1/u^3:
+  8L/u^3 (g<=1) + 6L/u^2 + 8L/u^2 + 3L/u
+  <= (8 + 6 + 8 + 3) L/u^3 = 25 L / u^3.
+He wrote 8L/u^3. That DROPS the 6L/u^2 + 8L/u^2 + 3L/u terms entirely,
+i.e. he kept ONLY the first term's 2g^2*4L = 8L and silently discarded
+three more log A terms of the same or lower order in 1/u.
+
+Likewise the constant term: only 3/u from 3(1+L)/u, written as 3/u^3, then
+rounded 3 -> 4. So '4' absorbs 3(1)/u only.
+
+*** DEFECT IN MEI'S LEMMA 14 (Eq. 496). The step
+      2g^2*4L/u^3 + g*6L/u^2 + 2g*4L/u^2 + 3(1+L)/u  <=  3/u^3 + 8L/u^3
+    is FALSE. At g -> 1 the true left side ~ (8L + 6L + 8L + 3 + 3L)/u^3
+    = (3 + 25L)/u^3 to leading order in 1/u. Correct constant on Mei's own
+    route is (4 + 25 log A)/(1-g)^3, not (4 + 8 log A)/(1-g)^3.
+
+Sanity: at g->1 each term's leading 1/u^3 behaviour:
+  2g^2*4L/u^3 -> 8L/u^3   (order u^-3, kept)
+  g*6L/u^2    -> 6L/u^2   (order u^-2 <= u^-3 for u<=1, so <=6L/u^3)
+  2g*4L/u^2   -> 8L/u^2   (<= 8L/u^3)
+  3(1+L)/u    -> 3(1+L)/u (<= 3(1+L)/u^3)
+Total <= (3 + 25L)/u^3. And these are all POSITIVE, so no cancellation is possible.
+Hence 8L is definitively too small; >=8L is forced by the first term alone
+but the sum genuinely exceeds it.
+
+=== CONSEQUENCE FOR THIS TASK ===
+The target "beta_ours <= beta_paper with 8 log A" is UNREACHABLE, and not
+because of this repo's slack: Mei's 8 log A is itself not a valid bound for
+the object it describes. This repo's route needs entL + 8L <= 4 + 8L i.e.
+entL <= 4, but entL is a Lipschitz constant of the entropy gradient map whose
+log A dependence is real (Mei's own value for it is 3 + 3 log A).
+
+=== HOW LOW CAN entL GO ON THIS ROUTE? ===
+entL = (K+1) + (||c||_2 + ||p||_2) + ||c||_2 * ||p||_2
+Actually from the proof: u-piece (K+1), v-piece (||c||_2+||p||_2)*|Y|/N<=1,
+z-piece ||c||_2*||p||_2 <= ||c||_2.
+Currently ||c||_2 bounded by ||c||_1 <= 2L.
+Sharper: ||c||_2^2 <= ||c||_inf * ||c||_1 <= K*2L = 2L(1/e+L).
+ => ||c||_2 <= sqrt(2L(1/e+L)) =: R.
+entL_new = (1 + 1/e + L) + (R + 1) + R = 2 + 1/e + L + 2R.
+For L>=log2=0.693: R = sqrt(2*0.693*(0.368+0.693)) = sqrt(1.471)=1.213 vs 2L=1.386. Slight win.
+Asymptotically 2R ~ 2*sqrt(2)*L = 2.83L, so entL ~ 2+1/e+3.83L vs 5L. Coefficient 5 -> ~3.83.
+BUT it's not affine in L, which complicates entBeta's shape and every downstream user.
+
+Simpler affine improvement: use ||c||_2 <= sqrt(K * 2L) and then
+ sqrt(2KL) <= (K + 2L)/2 ... = (1/e + L + 2L)/2 = (1/e + 3L)/2  by AM-GM.
+ => 2*||c||_2 <= 1/e + 3L.
+ entL_new = 2 + 1/e + L + 1/e + 3L = 2 + 2/e + 4L.
+Coefficient 5 -> 4, still affine. Modest.
+
+Even so, TOTAL = entL + 8L: with entL = 2+2/e+4L => 2 + 2/e + 12L.
+vs current committed 2 + 1/e + 13L. vs Mei's claimed 4 + 8L (invalid).
+vs Mei's own honest recomputation 4 + 25L (using his Eq.469 constant 3+3L).
+
+NOTE: this repo at 2 + 1/e + 13L is ALREADY SHARPER than Mei's correctly-computed
+own bound of 4 + 25L. That is the real headline.
+
+=== IS MEI Eq (496) ACTUALLY FALSE, or just loosely derived? ===
+LHS(g,L) = 8L g^2/u^3 + 6L g/u^2 + 8L g/u^2 + 3(1+L)/u,  u=1-g
+RHS(g,L) = (3 + 8L)/u^3
+Diff = RHS - LHS = [3 + 8L - 8Lg^2 - 14Lg*u - 3(1+L)u^2] / u^3
+Numerator N(g,L) = 3 + 8L - 8L g^2 - 14 L g (1-g) - 3(1+L)(1-g)^2
+ = 3 + 8L - 8Lg^2 - 14Lg + 14Lg^2 - 3(1+L)(1-2g+g^2)
+ = 3 + 8L + 6Lg^2 - 14Lg - 3(1-2g+g^2) - 3L(1-2g+g^2)
+ = 3 + 8L + 6Lg^2 - 14Lg - 3 + 6g - 3g^2 - 3L + 6Lg - 3Lg^2
+ = (8L - 3L) + (6L-3L)g^2 + (-14L+6L)g + 6g - 3g^2
+ = 5L + 3Lg^2 - 8Lg + 6g - 3g^2
+ = L(5 - 8g + 3g^2) + 3g(2 - g)
+ = L(5-8g+3g^2) + 3g(2-g)
+Factor 3g^2-8g+5 = (3g-5)(g-1) = (5-3g)(1-g) > 0 for g<1.
+So N = L(5-3g)(1-g) + 3g(2-g) >= 0 for g in [0,1), L>=0. STRICTLY POSITIVE.
+=> Mei's Eq (496) IS TRUE as an inequality. My "defect" claim was WRONG.
+
+=== CORRECTED AUDIT ===
+Mei's route is NOT "entL + c_fp*L". His four terms are structurally different
+from this repo's recursion. His entropy-Hessian term is 3(1+L)/u (Eq. 480),
+i.e. entL_mei/u with entL_mei = 3(1+L) -- ONLY ONE power of 1/u, because he
+uses the resolvent M(alpha) once. This repo's recursion instead re-injects
+entBeta at every rung, producing entL/u^3-scale contributions.
+
+So the correct comparison is: Mei gets (4+8L)/u^3 total from
+  [8L g^2 + 14L g u + 3(1+L) u^2] / u^3.
+The entropy-Hessian constant 3(1+L) enters multiplied by u^2, which KILLS its
+log A contribution as g->1. That's the structural reason Mei can afford
+entL_mei = 3+3L and still land at 8L: his entL sits at 1/u, not 1/u^3.
+
+This repo's DWH recursion puts entL at the 1/u^3 level (entBeta=(entL+8L)/u^3),
+so entL's log A coefficient adds DIRECTLY to the 8. Hence needing entL <= 4+0*L.
+
+*** THE REAL FINDING: it is the RECURSION SHAPE, not the size of entL, that
+    forces the gap. To reach 8 log A one must restructure DWH_lipschitz so the
+    entropy-rung Lipschitz constant enters at order 1/u (weighted by u^2),
+    matching Mei's resolvent expansion -- i.e. a genuine reproof of Lemma 14
+    along Mei's Eq. (476) route, not a constant tightening.
+
+=== REFUTATION SHAPE ===
+Need: beta_ours > beta_paper for |A|>=2, i.e.
+  8/u^3 + tau*(2+1/e+13L)/u^3  >  8/u^3 + tau*(4+8L)/u^3
+ <=> tau*(2+1/e+13L) > tau*(4+8L)
+ <=> 2+1/e+13L > 4+8L   <=>  5L > 2 - 1/e = 1.6321
+ <=> L > 0.32642.  log 2 = 0.6931 > 0.3264. TRUE for |A|>=2.
+So for card A >= 2 and tau>0, softBeta > beta_paper, hence
+ 1/softBeta < 1/beta_paper = pinned eta.  => hetabeta FAILS.
+Need: 1/e < 1  and 5*log 2 > 2 - 1/e. Real.exp_one_gt_d9 / Real.log_two_gt_d9.
