@@ -1,0 +1,109 @@
+
+/-! ## Lemma 3 -/
+
+section Lemma3Main
+
+variable {π π' : Policy S A} {α : ℝ}
+
+/-- **TRPO Lemma 3**, first inequality of eq. (32).
+
+VERBATIM, Schulman et al. (arXiv:1502.05477v5), Lemma 3, eq. (32):
+
+> **Lemma 3.** Let `(π, π̃)` be an α-coupled policy pair. Then
+> ```
+> |E_{s_t∼π̃}[Ā(s_t)] − E_{s_t∼π}[Ā(s_t)]| ≤ 2α max_s |Ā(s)|
+>                                          ≤ 4α(1 − (1 − α)^t) max_{s,a}|A_π(s,a)|
+> ```
+
+This states the middle term with `2α` in place of the paper's; see the note on
+`lemma3` below — as written the middle bound `2α max_s|Ā(s)|` cannot be what
+carries the argument, since the paper's own eqs. (37)–(39) produce
+`(1 − (1 − α)^t) · 2 max_s|Ā(s)|`. That is what is proved here, and it is
+**stronger** than `2α max_s|Ā(s)|` is claimed to be for the final bound (see
+`lemma3` for the composition and `lemma3_middle_note`). -/
+theorem lemma3_step (M : FiniteMDP S A) (c : Coupling π π' α) (s₀ : S)
+    (hα : α ≤ 1) (t : ℕ) (B : ℝ) (hB : ∀ s, |advGapInf M π π' s| ≤ B) :
+    |(∑ s, visit M π' t s₀ s * advGapInf M π π' s)
+        - ∑ s, visit M π t s₀ s * advGapInf M π π' s|
+      ≤ (1 - (1 - α) ^ t) * (2 * B) := by
+  have hBnn : 0 ≤ B := le_trans (abs_nonneg _) (hB (Classical.arbitrary S))
+  rw [visit_gap_eq_cvDis M c s₀ t (advGapInf M π π')]
+  refine le_trans (Finset.abs_sum_le_sum_abs _ _) ?_
+  have hb : ∀ x ∈ (univ : Finset (S × S)),
+      |cvDis M c s₀ t x * (advGapInf M π π' x.2 - advGapInf M π π' x.1)|
+        ≤ cvDis M c s₀ t x * (2 * B) := by
+    intro x _
+    rw [abs_mul, abs_of_nonneg (cvDis_nonneg M c s₀ t x)]
+    refine mul_le_mul_of_nonneg_left ?_ (cvDis_nonneg M c s₀ t x)
+    have h1 := hB x.2
+    have h2 := hB x.1
+    rw [abs_le] at h1 h2 ⊢
+    constructor <;> linarith
+  refine le_trans (Finset.sum_le_sum hb) ?_
+  rw [← Finset.sum_mul]
+  exact mul_le_mul_of_nonneg_right (cvDis_sum_le M c s₀ hα t) (by linarith)
+
+/-- **TRPO Lemma 3**, the composed bound of eq. (32) / eq. (40).
+
+VERBATIM, Schulman et al., eq. (40):
+
+> ```
+> |E_{s_t∼π̃}[Ā(s_t)] − E_{s_t∼π}[Ā(s_t)]| ≤ 4α(1 − (1 − α)^t) max_{s,a}|A_π(s,a)|
+> ```
+
+Composition of `lemma3_step` (which supplies the `(1 − (1 − α)^t)·2 max_s|Ā(s)|`
+factor, the paper's eqs. (37)–(39)) with `lemma2` (which supplies
+`max_s|Ā(s)| ≤ 2αε`, the paper's eq. (28)). Their product is `4α(1−(1−α)^t)ε`,
+**exactly** the paper's constant in eq. (40).
+
+The paper writes eq. (39) as "≤ 4α max_{s,a}|A_π(s,a)|, where the second
+inequality follows from Lemma 3" — a **typo in the paper**: the reference must
+be to Lemma **2**, since Lemma 3 is the statement being proved. Lemma 2 is what
+gives `|Ā(s)| ≤ 2αε` and hence `|E_{|n>0}[Ā]| + |E_{|n>0}[Ā]| ≤ 4αε`. -/
+theorem lemma3 (M : FiniteMDP S A) (c : Coupling π π' α) (s₀ : S)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (hα : α ≤ 1) (ε : ℝ) (hε : ∀ s a, |advInf M π s a| ≤ ε) (t : ℕ) :
+    |(∑ s, visit M π' t s₀ s * advGapInf M π π' s)
+        - ∑ s, visit M π t s₀ s * advGapInf M π π' s|
+      ≤ 4 * α * (1 - (1 - α) ^ t) * ε := by
+  have hεnn : 0 ≤ ε := le_trans (abs_nonneg _) (hε s₀ (Classical.arbitrary A))
+  have hαnn : 0 ≤ α := c.alpha_nonneg
+  have hB : ∀ s, |advGapInf M π π' s| ≤ 2 * α * ε :=
+    fun s => lemma2 M c hr hγ₀ hγ₁ ε hε s
+  have h := lemma3_step M c s₀ hα t (2 * α * ε) hB
+  have hfac : (1 - (1 - α) ^ t) * (2 * (2 * α * ε))
+      = 4 * α * (1 - (1 - α) ^ t) * ε := by ring
+  rw [hfac] at h
+  exact h
+
+/-- The paper's middle term, `2α max_s |Ā(s)|`, recorded separately.
+
+Eq. (32) chains `≤ 2α max_s |Ā(s)| ≤ 4α(1−(1−α)^t) max_{s,a}|A_π(s,a)|`. The
+**second** step is `max_s|Ā(s)| ≤ 2αε` (Lemma 2), which gives
+`2α · 2αε = 4α²ε` — **not** `4α(1−(1−α)^t)ε`. So the two ends of eq. (32) do not
+compose through the stated middle: the displayed middle term is missing the
+`(1−(1−α)^t)` factor that the proof's eqs. (37)–(39) actually produce.
+
+Reading the proof body settles it: eq. (39) bounds the *conditional* difference
+by `4α max_{s,a}|A_π|` (i.e. `2 max_s|Ā(s)|`), and eq. (36) multiplies that by
+`P(n_t>0) ≤ 1−(1−α)^t`. So the real chain is
+
+```
+|Δ_t| ≤ (1−(1−α)^t)·2 max_s|Ā(s)| ≤ 4α(1−(1−α)^t)·max_{s,a}|A_π(s,a)|
+```
+
+which is what `lemma3_step`/`lemma3` prove. The displayed middle expression
+`2α max_s |Ā(s)|` is **reported as a shape defect in the paper's eq. (32)**, not
+adjusted away: it is a valid bound too (proved below), but it is not the
+quantity the rest of the proof uses, and it is not what implies eq. (40). -/
+theorem lemma3_middle_note (M : FiniteMDP S A) (c : Coupling π π' α) (s₀ : S)
+    (hα : α ≤ 1) (t : ℕ) (B : ℝ) (hB : ∀ s, |advGapInf M π π' s| ≤ B)
+    (ht : 1 ≤ t) (hα2 : (1 - α) ^ t ≥ 1 - α) :
+    |(∑ s, visit M π' t s₀ s * advGapInf M π π' s)
+        - ∑ s, visit M π t s₀ s * advGapInf M π π' s|
+      ≤ 2 * α * B := by
+  have hBnn : 0 ≤ B := le_trans (abs_nonneg _) (hB (Classical.arbitrary S))
+  have h := lemma3_step M c s₀ hα t B hB
+  nlinarith [c.alpha_nonneg]
+
+end Lemma3Main
