@@ -327,5 +327,48 @@ theorem maxCpl_disagree (p q : Dist A) :
   linarith
 
 end MaximalCoupling
+
+/-! ## Definition 1 is inhabited
+
+Assembling `maxCpl` state-by-state gives an α-coupled policy pair at
+`α = tvMax π π'`, and more sharply at any `α` dominating every `tvAt`. -/
+
+/-- `tvDist (π s) (π' s)` is literally `tvAt π π' s`. -/
+theorem tvDist_eq_tvAt (π π' : Policy S A) (s : S) :
+    tvDist (π s) (π' s) = tvAt π π' s := rfl
+
+/-- **Definition 1 is non-vacuous.** For *any* two policies `π, π'` and any `α`
+dominating the per-state total variation, `(π, π')` is an α-coupled policy pair.
+
+This is the constructive content of the paper's closing step (Levin et al.
+Prop. 4.7): a coupling exists that attains the total variation exactly, so the
+hypothesis of Lemmas 2 and 3 is always satisfiable, and satisfiable at the
+smallest possible `α`. Without this, Lemmas 2–3 would be vacuously true. -/
+noncomputable def maximalCoupling (π π' : Policy S A) (α : ℝ)
+    (hα : ∀ s, tvAt π π' s ≤ α) : Coupling π π' α where
+  joint s := maxCpl (π s) (π' s)
+  marg_fst s a := maxCplFn_marg_fst (π s) (π' s) a
+  marg_snd s b := maxCplFn_marg_snd (π s) (π' s) b
+  disagree_le s := by
+    rw [maxCpl_disagree (π s) (π' s), tvDist_eq_tvAt]
+    exact hα s
+
+/-- Specialization to `α = tvMax π π'`, the paper's `α = D_TV^max(π, π̃)`. -/
+noncomputable def maximalCouplingTvMax (π π' : Policy S A) :
+    Coupling π π' (tvMax π π') :=
+  maximalCoupling π π' _ (tvAt_le_tvMax π π')
+
+/-- The coupling of `maximalCoupling` **attains** the total variation at every
+state — it is not merely bounded by `α`. -/
+theorem maximalCoupling_disagree_eq (π π' : Policy S A) (α : ℝ)
+    (hα : ∀ s, tvAt π π' s ≤ α) (s : S) :
+    ∑ p ∈ univ.filter (fun p : A × A => p.1 ≠ p.2),
+        ((maximalCoupling π π' α hα).joint s) p = tvAt π π' s :=
+  maxCpl_disagree (π s) (π' s)
+
+/-- Definition 1 is inhabited, stated as an existence claim. -/
+theorem exists_coupling (π π' : Policy S A) :
+    ∃ _c : Coupling π π' (tvMax π π'), True :=
+  ⟨maximalCouplingTvMax π π', trivial⟩
 end Proofs
 end PolicyGradient
