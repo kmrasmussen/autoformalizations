@@ -1,0 +1,10 @@
+omit [DecidableEq S] [DecidableEq A] [Nonempty S] in
+/-- The floor is strictly positive. -/
+theorem softOptimalPolicy_floor_pos (M : FiniteMDP S A) (τ : ℝ) :
+    0 < Real.exp (-(2 * (1 + M.γ * softValBound A τ M.γ) / τ))
+          / (Fintype.card A : ℝ) := by
+  have : (0:ℝ) < (Fintype.card A : ℝ) := by exact_mod_cast Fintype.card_pos
+  positivity
+
+end Proofs
+end PolicyGradient
