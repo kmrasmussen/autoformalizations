@@ -1393,7 +1393,37 @@ extra constraint every genuine `δ_t` satisfies. So the residual does not follow
 from *order* properties of `δ_t` alone — but it may still follow once `δ_t` is
 coupled to the dynamics. I had written the negative result as broader than it is.
 
-**The one route neither closed nor refuted:** use `(★)` plus the max/min sandwich
+**Route six, attempted 2026-08-22: link 1 succeeded, link 2 failed — and the
+failure is now pinned one level deeper.**
+
+*Link 1, proved.* `gapSource_eq_tied_sum` and `gapSource_indep_of_tied_weights`
+show `c_t` collapses onto the abandoned actions with **time-independent
+weights** `−Ā(s,a)`, constants of the MDP. So `c_t`'s direction is a fixed-weight
+mixture of abandoned masses and nothing else — the direction question shrinks
+from `δ_t ∈ ℝ^S` to the abandoned-mass vector in a fixed positive cone.
+
+*An objection killed on the way.* The quantitative comparison runs through the
+occupancy `d^{(t)}_μ(s)`, a functional of the whole policy including the
+non-converging tied weights — apparently circular. It is not:
+`mu_le_dinfDist` and `dinf_le_one_div` were both already in the repo, uniform in
+`π`, and nobody had assembled them. Together (`dinfDist_mem_Icc`) they give
+`μ s ≤ d^π_μ(s) ≤ 1/(1−γ)`, hence `dinfDist_ratio_le`: the cross-policy
+occupancy ratio is bounded by `1/((1−γ)·μ s₂)`, a constant of `μ` and `γ` alone.
+**No degeneration.**
+
+*Link 2, failed, and this is the sharp part.* **Bounded distortion is strictly
+weaker than convergent distortion.** A ratio can oscillate inside `[m,M]`
+forever — the staircase of `argmax_not_eventually_stable` fits in a bounded
+window. Convergence of `c_t(s₁)/c_t(s₂)` amounts to summability of cross-state
+differences of `d^{(t)}_μ(s)·π_t(a|s)·A^{(t)}(s,a)`; each term is `Θ(1/t)`, so
+the sum diverges absent a **second-order cancellation**. That is the same
+logarithm that killed routes 1 and 2, now surfacing as the log-ratio of
+abandoned masses across states.
+
+**So the next attack must find a cancellation in that difference, not a bound on
+it — a bound provably does not suffice.**
+
+**Superseded framing — use `(★)` plus the max/min sandwich
 to control `δ_t/‖δ_t‖_∞` in terms of `c_t/‖c_t‖_∞`, then control `c_t`'s
 direction from the logit dynamics of the *abandoned* actions — whose gaps are
 already known to be eventually monotone (`Conv2.theta_eventually_monotone_of_adv_ne`,
