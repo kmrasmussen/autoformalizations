@@ -56,6 +56,7 @@ is the only analytic input to the construction of `π*_τ`. -/
 noncomputable def lse (τ : ℝ) (f : A → ℝ) : ℝ :=
   τ * Real.log (∑ a, Real.exp (f a / τ))
 
+omit [DecidableEq A] in
 /-- One-sided monotonicity: a uniform upper bound on `f − g` transfers to `lse`. -/
 theorem lse_le_add (τ : ℝ) (hτ : 0 < τ) (f g : A → ℝ) (c : ℝ)
     (h : ∀ a, f a ≤ g a + c) : lse τ f ≤ lse τ g + c := by
@@ -86,6 +87,7 @@ theorem lse_le_add (τ : ℝ) (hτ : 0 < τ) (f g : A → ℝ) (c : ℝ)
   unfold lse
   linarith [hmul, hfin.le, hfin.ge]
 
+omit [DecidableEq A] in
 /-- **`lse` is a sup-norm nonexpansion.** -/
 theorem abs_lse_sub_le (τ : ℝ) (hτ : 0 < τ) (f g : A → ℝ) (c : ℝ)
     (h : ∀ a, |f a - g a| ≤ c) : |lse τ f - lse τ g| ≤ c := by
@@ -118,6 +120,7 @@ taken here is the contraction one:
 noncomputable def softOptBackup (M : FiniteMDP S A) (τ : ℝ) (V : S → ℝ) (s : S) : ℝ :=
   lse τ (fun a => M.r s a + M.γ * ∑ s', (M.P s a) s' * V s')
 
+omit [DecidableEq S] [DecidableEq A] [Nonempty A] in
 /-- The one-step expectation moves by at most `dist V W` in each coordinate. -/
 theorem abs_expect_sub_le (M : FiniteMDP S A) (V W : S → ℝ) (s : S) (a : A) :
     |(∑ s', (M.P s a) s' * V s') - ∑ s', (M.P s a) s' * W s'| ≤ dist V W := by
@@ -137,7 +140,8 @@ theorem abs_expect_sub_le (M : FiniteMDP S A) (V W : S → ℝ) (s : S) (a : A) 
         Finset.sum_le_sum fun s' _ =>
           mul_le_mul_of_nonneg_left (hd s') ((M.P s a).nonneg s')
     _ = dist V W := by rw [← Finset.sum_mul, (M.P s a).sum_eq_one, one_mul]
-
+omit [DecidableEq S] [DecidableEq A] in
+omit [DecidableEq S] in
 /-- **`softOptBackup` is a `γ`-contraction in the sup metric.** -/
 theorem dist_softOptBackup_le (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     (hγ₀ : 0 ≤ M.γ) (V W : S → ℝ) :
@@ -151,6 +155,7 @@ theorem dist_softOptBackup_le (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
   rw [hrw, abs_mul, abs_of_nonneg hγ₀]
   exact mul_le_mul_of_nonneg_left (abs_expect_sub_le M V W s a) hγ₀
 
+omit [DecidableEq S] [DecidableEq A] in
 /-- The contraction packaged for `ContractingWith`, at rate `‖γ‖₊`. -/
 theorem contractingWith_softOptBackup (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) :
@@ -168,6 +173,7 @@ noncomputable def VsoftOpt (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) : S → ℝ :=
   ContractingWith.fixedPoint (softOptBackup M τ)
     (contractingWith_softOptBackup M τ hτ hγ₀ hγ₁)
+omit [DecidableEq S] [DecidableEq A] in
 
 /-- **The soft Bellman optimality equation.** `Ṽ*_τ(s) = τ log ∑ₐ exp(Q̃*_τ(s,a)/τ)`
 — Mei's Eq. (26), now a theorem. -/
@@ -195,12 +201,14 @@ noncomputable def softOptimalPolicy (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ
     (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) : Policy S A :=
   fun s => softmax (fun a => QsoftOpt M τ hτ hγ₀ hγ₁ s a / τ)
 
+omit [DecidableEq S] [DecidableEq A] in
 @[simp] theorem softOptimalPolicy_apply (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
     (softOptimalPolicy M τ hτ hγ₀ hγ₁ s) a
       = Real.exp (QsoftOpt M τ hτ hγ₀ hγ₁ s a / τ)
           / ∑ a', Real.exp (QsoftOpt M τ hτ hγ₀ hγ₁ s a' / τ) := rfl
 
+omit [DecidableEq S] in
 /-- `π*_τ` is everywhere strictly positive — a softmax never zeroes an action. -/
 theorem softOptimalPolicy_pos (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) (a : A) :
@@ -222,6 +230,7 @@ This is the fact Lemma 15's right-hand side needs: `Ṽ^{π*_τ}(ρ)` is not mer
   (`softBackup_le` at each state, then the same contraction), so
   `VsoftStarDisc = Ṽ*_τ` and the `⨆` is attained at `π*_τ`. -/
 
+omit [DecidableEq S] in
 /-- `Ṽ*_τ(s) = ∑ₐ π*_τ(a|s)·Q̃*_τ(s,a) + τ·H(π*_τ(·|s))` — Mei's Eq. (26)
 in `softBackup` form. -/
 theorem VsoftOpt_eq_softBackup (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
@@ -488,6 +497,7 @@ theorem soft_subopt_eq_KL (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
   rw [hneg] at hpd
   linarith
 
+omit [DecidableEq S] in
 /-- The KL to `π*_τ` is nonnegative — so the soft sub-optimality gap is too, and
 `soft_subopt_eq_KL` reads as a genuine gap decomposition. -/
 theorem klToSoftOpt_nonneg (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
@@ -498,7 +508,7 @@ theorem klToSoftOpt_nonneg (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
   have hterm : ∀ a, (π s) a - P a ≤ (π s) a * (Real.log ((π s) a) - Real.log (P a)) := by
     intro a
     rcases eq_or_lt_of_le ((π s).nonneg a) with h0 | h0
-    · rw [← h0]; simp only [zero_mul, zero_sub, neg_nonpos, sub_zero]
+    · rw [← h0]; simp only [zero_mul, zero_sub, neg_nonpos]
       linarith [(hPpos a).le]
     · have hx : (0:ℝ) < P a / (π s) a := div_pos (hPpos a) h0
       have hlog := Real.log_le_sub_one_of_pos hx
@@ -558,6 +568,7 @@ noncomputable def distToPMF (p : Dist A) : PMF A :=
   PMF.ofFintype (fun a => ENNReal.ofReal (p a)) (by
     rw [← ENNReal.ofReal_sum_of_nonneg (fun a _ => p.nonneg a), p.sum_eq_one]; simp)
 
+omit [Nonempty A] [DecidableEq A] in
 /-- Integration against `p.toPMF` is summation against `p`. -/
 theorem integral_toPMF (p : Dist A) (f : A → ℝ) :
     ∫ a, f a ∂((distToPMF p).toMeasure) = ∑ a, p a * f a := by
@@ -565,6 +576,7 @@ theorem integral_toPMF (p : Dist A) (f : A → ℝ) :
   exact Finset.sum_congr rfl fun a _ => by
     rw [distToPMF, PMF.ofFintype_apply, ENNReal.toReal_ofReal (p.nonneg a), smul_eq_mul]
 
+omit [DecidableEq A] in
 /-- **Hoeffding's lemma, for a finite distribution.**
 
 If `δ` takes values in `[a, b]` then the cumulant generating function at `t = 1`
@@ -607,7 +619,7 @@ theorem finite_hoeffding (p : Dist A) (δ : A → ℝ) (a b : ℝ)
     refine Finset.sum_pos' (fun x _ => mul_nonneg (p.nonneg x) (Real.exp_pos _).le) ?_
     obtain ⟨x, hx⟩ : ∃ x, 0 < p x := by
       by_contra hcon
-      push_neg at hcon
+      push Not at hcon
       have hz : ∑ x, p x = 0 :=
         Finset.sum_eq_zero fun x _ => le_antisymm (hcon x) (p.nonneg x)
       rw [p.sum_eq_one] at hz; norm_num at hz
@@ -624,6 +636,7 @@ theorem finite_hoeffding (p : Dist A) (δ : A → ℝ) (a b : ℝ)
 noncomputable def klSoftmax (w w' : A → ℝ) : ℝ :=
   ∑ a, (softmax w) a * (Real.log ((softmax w) a) - Real.log ((softmax w') a))
 
+omit [MeasurableSpace A] [MeasurableSingletonClass A] in
 /-- **`D_KL(softmax w ‖ softmax w') = log E_{softmax w}[e^δ] − E_{softmax w}[δ]`**,
 with `δ = w' − w`: the cumulant generating function at `t = 1` minus the mean.
 
@@ -688,7 +701,7 @@ theorem klSoftmax_le (w w' : A → ℝ) (c B : ℝ)
     rw [hδ]
     simp only []
     rw [show w' a - w a = c + (w' a - w a - c) from by ring, Real.exp_add]
-    ring
+    ring_nf
   have hmean : ∑ a, p a * (w' a - w a) = c + ∑ a, p a * δ a := by
     have hterm : ∀ a ∈ (univ : Finset A), p a * (w' a - w a) = p a * c + p a * δ a := by
       intro a _; rw [hδ]; simp only []; ring
@@ -824,8 +837,8 @@ theorem bellman_gap_le_sq (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     rw [hπeq]
   rw [hgap, hkl]
   refine mul_le_mul_of_nonneg_left ?_ hτ.le
-  letI : MeasurableSpace A := ⊤
-  haveI : MeasurableSingletonClass A := ⟨fun _ => trivial⟩
+  let _ : MeasurableSpace A := ⊤
+  have : MeasurableSingletonClass A := ⟨fun _ => trivial⟩
   exact klSoftmax_le _ _ c B hB
 
 end SoftGreedy
@@ -964,6 +977,7 @@ Two applications, neither depending on the gradient formula:
   `√(d^{π*}_ρ(s)/d^{π_θ}_μ(s)) · √(d^{π_θ}_μ(s))`, the first factor bounded by
   `√m` and the second retained. -/
 
+omit [DecidableEq S] in
 /-- **`‖x‖₁ ≤ √|S| · ‖x‖₂` over a finite index type** — Mei's Eq. (532).
 
 The `1/√S` in Lemma 15's constant is exactly this, and nothing else. -/
@@ -982,6 +996,7 @@ theorem sum_abs_le_sqrt_card_mul_l2 (f : S → ℝ) :
     _ = Real.sqrt (Fintype.card S) * Real.sqrt (∑ s, (f s) ^ 2) :=
         Real.sqrt_mul (by positivity) _
 
+omit [DecidableEq S] [Nonempty S] in
 /-- **The occupancy Cauchy–Schwarz** — Mei's Eqs. (528)–(529), the source of
 Lemma 15's `min_s √(μ(s))` and `‖d^{π*_τ}_ρ/d^{π_θ}_μ‖_∞^{-1/2}`.
 
@@ -992,7 +1007,7 @@ Proved directly: `∑ d' Z² ≤ m ∑ d Z² = m ∑ (√d·|Z|)² ≤ m (∑ �
 step because a sum of squares of nonnegatives never exceeds the square of the
 sum. -/
 theorem sqrt_sum_occ_le (d d' Z : S → ℝ) (m : ℝ) (hm : 0 ≤ m)
-    (hd : ∀ s, 0 ≤ d s) (hd' : ∀ s, 0 ≤ d' s) (hle : ∀ s, d' s ≤ m * d s) :
+    (hd : ∀ s, 0 ≤ d s) (_hd' : ∀ s, 0 ≤ d' s) (hle : ∀ s, d' s ≤ m * d s) :
     Real.sqrt (∑ s, d' s * Z s ^ 2)
       ≤ Real.sqrt m * ∑ s, Real.sqrt (d s) * |Z s| := by
   set T : ℝ := ∑ s, Real.sqrt (d s) * |Z s| with hT
@@ -1078,11 +1093,11 @@ theorem soft_lojasiewicz_of_grad (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
     (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
     (π : Policy S A) (w : S → A → ℝ)
     (hw : ∀ s a, (π s) a = softmax (fun a' => w s a') a)
-    (μ : Dist S) (hμ : ∀ s, 0 < μ s) (ρ : Dist S)
+    (μ : Dist S) (_hμ : ∀ s, 0 < μ s) (ρ : Dist S)
     -- the recentred logit residual and a uniform bound on it
     (Z : S → ℝ) (hZ : ∀ s a, |zetaSoft M π τ w s a| ≤ Z s) (hZ0 : ∀ s, 0 ≤ Z s)
     -- `c = min_{s,a} π_θ(a|s)`
-    (c : ℝ) (hc : ∀ s a, c ≤ (π s) a) (hc0 : 0 ≤ c)
+    (c : ℝ) (_hc : ∀ s a, c ≤ (π s) a) (hc0 : 0 ≤ c)
     -- `sqm = min_s √(μ(s))`
     (sqm : ℝ) (hsqm : ∀ s, sqm ≤ Real.sqrt (μ s)) (hsqm0 : 0 ≤ sqm)
     -- `m = ‖d^{π*_τ}_ρ / d^{π_θ}_μ‖_∞`
