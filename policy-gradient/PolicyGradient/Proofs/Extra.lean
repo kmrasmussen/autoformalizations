@@ -13,6 +13,7 @@ import PolicyGradient.Proofs.Conv6
 import PolicyGradient.Proofs.DgLip
 import PolicyGradient.Proofs.Dirac
 import PolicyGradient.Proofs.Ent2
+import PolicyGradient.Proofs.Ent3
 import PolicyGradient.Proofs.Entropy
 import PolicyGradient.Proofs.G1
 import PolicyGradient.Proofs.G1Agg
