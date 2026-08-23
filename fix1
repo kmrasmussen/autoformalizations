@@ -1,4 +1,0 @@
-      rw [hc]; field_simp
-    rw [hrw, abs_div, abs_of_pos hτ]
-    gcongr
-    exact hZ a
