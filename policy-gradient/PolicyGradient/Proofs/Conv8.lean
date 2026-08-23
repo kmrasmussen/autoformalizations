@@ -5,17 +5,114 @@ import PolicyGradient.Proofs.Conv7
 import Mathlib.Analysis.PSeries
 
 /-!
-# Conv8 — the conservation law, and the exact shape of the last gap
+# Conv8 — the residual reduced to one scalar series, and the three routes tested
 
-Attacks the residual left by `Conv7` §5 with the three routes its header
-recommends.  Route 2 (the conservation law `Conv6.logit_sum_invariant`) is
-carried out here and yields a genuinely new, unconditional, `πbar`-free
-cross-coordinate constraint; routes 1 and 3 are analysed and shown to reduce to
-a statement this file isolates as `tied_gap_drift`.  The final section records,
-with proof, why that statement does not follow from anything currently in the
-repo, and what it would take.
+## Status
 
-Read `Conv7`'s header first.
+`Goal.softmax_policy_converges` remains **open for general `γ`** (proved for
+`γ = 0` in `Conv3`).  This file runs the three attacks `Conv7`'s header
+recommends, proves what each yields, and reduces the whole problem to a single
+statement about the convergence of one real series — with every one of that
+statement's side hypotheses now discharged.
+
+Read `Conv7`'s header first (and through it `Conv6`'s).  Nothing here repeats
+them.
+
+## What is new
+
+1. **The conservation law, exploited (§1–2).**  `Conv6.logit_sum_invariant` had
+   never been used.  Split along the tied set it gives `logit_block_split`, and
+   combined with `Conv7.untied_logit_antitone` it gives
+   `tied_block_total_monotone`: **the tied block's total logit is eventually
+   nondecreasing.**  This is the first cross-coordinate constraint on the tied
+   set in the repo, and it is unconditional and `πbar`-free.
+
+2. **…and shown to be orthogonal to the residual (§3).**  On a two-element tied
+   set, `(θ(s,a₀), θ(s,b)) ↦ (sum, difference)` is a linear bijection; §2
+   constrains the sum, the residual lives in the difference.
+   `sum_monotone_gap_unconstrained` proves this is not a failure of ingenuity:
+   for **any** prescribed difference sequence there exist logits with strictly
+   increasing sum realising it.  So route 2 is closed, negatively and with
+   proof.
+
+3. **A strictly weaker reduction than any predecessor (§4).**
+   `softmax_policy_converges_of_tied_gap_converges` derives the frozen goal from
+   *convergence* of the tied logit gaps, where
+   `Conv6.softmax_policy_converges_of_tied_argmax_stable` needed an order
+   condition implying their eventual *monotonicity*.  This matters because
+   `Conv5.argmax_not_eventually_stable` refutes the order condition but says
+   nothing against convergence.  The hypothesis is now the weakest that
+   `Conv3.coord_tendsto_of_leader`'s machinery can consume.
+
+4. **New leverage: the increments are square-summable (§5).**  The ascent lemma
+   `Resid.VinfDist_gain` feeds `AKM51.summable_sq_of_ascent` with
+   `v = VinfDist M π_t μ ≤ 1/(1-γ)`, producing a convergent series that
+   `Resid.tendsto_norm_gradF_zero` computes and then discards, keeping only its
+   limit.  Recovering it gives `summable_sq_pi_adv`:
+   `∑_t (π_t(a|s)·A^{(t)}(s,a))² < ∞`, hence `summable_sq_theta_increment` and
+   `summable_sq_gap_increment`.  **No previous route used this**; all seven
+   worked with `Resid.tendsto_pi_adv_zero`, which is the strictly weaker
+   statement that the terms tend to `0`.
+
+5. **The diverging case is free (§6).**  `gap_ratio_tendsto_zero_of_tendsto_atTop`:
+   if the gap `→ +∞` the softmax ratio `→ 0`, which is a limit.  So only the
+   **bounded** gap needs work.
+
+6. **The bounded regime is rigid (§7).**  `bounded_gap_forces_comparable_mass`
+   and `bounded_gap_mass_lower`: a bounded gap makes the two tied masses
+   comparable within `e^K` and bounded away from `0`.
+
+## The residual, in its final form
+
+Fix `s`, tied set `Z`, leader `a₀`, `b ∈ Z`, and `g_t := θ_t(s,a₀) - θ_t(s,b)`.
+By §4 the goal follows from convergence of `exp(-g_t)`; by §6 only bounded `g`
+matters.  In that regime, writing `p_t = π_t(a₀|s)`, `q_t = π_t(b|s)`,
+`α_t = A^{(t)}(s,a₀)`, `β_t = A^{(t)}(s,b)`:
+
+```
+g_{t+1} - g_t = η · d^{(t)}_μ(s) · ( p_t α_t - q_t β_t )                   (§4)
+d^{(t)}_μ(s) ∈ [μ s, 1/(1-γ)]                                (Conv7 §4)
+p_t, q_t bounded away from 0 and 1                                        (§7)
+α_t, β_t → 0                                            (Resid, via §7)
+∑_t ( p_t α_t - q_t β_t )² < ∞                                            (§5)
+```
+
+**Every side hypothesis is proved.**  The one missing statement is that the
+*signed* series `∑_t (p_t α_t - q_t β_t)` converges.
+
+## Why this is not reachable from the facts above — with proof
+
+`sq_summable_not_convergent` exhibits a sequence with square-summable increments
+that does not converge.  Concretely `p_tα_t - q_tβ_t = 1/t` satisfies every
+displayed hypothesis and makes `g_t ~ log t` diverge.  So the list is
+**consistent with failure**, and no rearrangement of it can suffice: `ℓ² ⊄ ℓ¹`,
+and `Θ(1/t)` is exactly the size `Conv7` §5 establishes for the driving term.
+
+This confirms, one level sharper than `Conv7`, that a *bound* cannot work — but
+it also shows that the missing ingredient is no longer any estimate on the
+individual factors, since all of them are now pinned two-sidedly.  What is
+missing is a **cancellation between consecutive terms**: an Abel decomposition
+`p_tα_t - q_tβ_t = (u_{t+1} - u_t) + O(1/t²)` with `u` bounded, or equivalently
+a Lyapunov function for the coupled pair `(g_t, δ_t/‖δ_t‖_∞)`.
+
+## Assessment of the remaining gap
+
+Mathlib has the summation-by-parts machinery (`Finset.sum_range_by_parts`) and
+the `ℓ¹`-to-convergence step (`Conv.tendsto_of_summable_abs_sub`), so the
+**formalisation** of such an argument is routine once the argument exists.  The
+missing object is mathematical, not infrastructural: a bounded `u` with that
+expansion is not derivable from the closed forms in the repo, and the joint
+dynamics of `(θ_t, δ_t)` that would produce one has never been written down —
+`(★) gap_bellman` gives `δ_t = (I - γP^{π_t})⁻¹ c_t` and `c_t` in terms of the
+abandoned masses (`Conv7` §1), but the resolvent's `t`-dependence through `π_t`
+is precisely the coupling that makes the system non-autonomous.
+
+On the evidence of eight routes: the remaining step is a genuine research
+contribution about the softmax policy-gradient flow, not a gap in Mathlib.  The
+honest summary is that AKM Theorem 5.1's convergence claim, at the level of
+detail the frozen statement demands, rests on an argument no one in this
+sequence has been able to reconstruct, and this file has narrowed what that
+argument must supply to a single line: convergence of `∑_t (p_tα_t - q_tβ_t)`.
 -/
 
 namespace PolicyGradient
@@ -649,6 +746,27 @@ theorem bounded_gap_mass_lower
     nlinarith [h2, hm]
   · rw [div_le_iff₀ hden]
     nlinarith [h1, hm]
+
+
+/-! ## Axiom / type audit -/
+
+section Audit
+
+#print axioms logit_block_split
+#print axioms tied_block_total_monotone
+#print axioms tied_block_total_ge
+#print axioms sum_monotone_gap_unconstrained
+#print axioms gap_increment_closed_form
+#print axioms softmax_policy_converges_of_tied_gap_converges
+#print axioms summable_sq_pi_adv
+#print axioms summable_sq_theta_increment
+#print axioms summable_sq_gap_increment
+#print axioms gap_ratio_tendsto_zero_of_tendsto_atTop
+#print axioms sq_summable_not_convergent
+#print axioms bounded_gap_forces_comparable_mass
+#print axioms bounded_gap_mass_lower
+
+end Audit
 
 end Conv8
 
