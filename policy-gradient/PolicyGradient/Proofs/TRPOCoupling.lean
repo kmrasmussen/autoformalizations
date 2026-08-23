@@ -530,7 +530,7 @@ the outset into the two events the paper decomposes on:
   before `t` agreed, and the same seed drives the (shared) transition kernel,
   the two trajectories are in the same state. That is exactly the paper's
   eq. (35), and here it is definitional rather than argued.
-* `cvDis c t s₀ (s, s̃)` — the joint mass at time `t` on `(s, s̃)` **with
+* `cvDis c t s₀ (s, s2)` — the joint mass at time `t` on `(s, s2)` **with
   `n_t > 0`**, carrying no diagonal constraint.
 
 The recursion: from an agreeing pair in state `s`, the next step agrees with the
@@ -618,5 +618,125 @@ theorem cvDis_nonneg (M : FiniteMDP S A) (c : Coupling π π' α) (s₀ : S) :
         (mul_nonneg (step_nonneg M π y.1 x.1) (step_nonneg M π' y.2 x.2)))
 
 end Lemma3
+
+/-! ### Marginals of the trajectory coupling
+
+The point of a coupling: `∑_{s2} (agree + dis)(s, s2) = Pr^π(s_t = s)` and
+`∑_{s} (agree + dis)(s, s2) = Pr^{π̃}(s_t = s2)`. Both are proved by induction on
+`t`; the base case is the shared start state and the step case marginalizes the
+per-state coupling back to `π` (resp. `π̃`) via `marg_fst` (resp. `marg_snd`). -/
+
+section Lemma3Marginals
+
+variable {π π' : Policy S A} {α : ℝ}
+
+/-- Splitting the `π`-side kernel at `s` into its agreeing and disagreeing
+halves: the diagonal part is `agreeStep`, and the rest marginalizes over `ã`. -/
+theorem agreeStep_add_dis_fst (M : FiniteMDP S A) (c : Coupling π π' α)
+    (s s' : S) :
+    agreeStep M c s s'
+      + ∑ p ∈ univ.filter (fun p : A × A => p.1 ≠ p.2),
+          (c.joint s) p * (M.P s p.1) s'
+      = step M π s s' := by
+  have hfull : ∑ p : A × A, (c.joint s) p * (M.P s p.1) s' = step M π s s' := by
+    rw [Fintype.sum_prod_type]
+    unfold step
+    refine Finset.sum_congr rfl fun a _ => ?_
+    show ∑ b, (c.joint s) (a, b) * (M.P s a) s' = (π s) a * (M.P s a) s'
+    rw [← Finset.sum_mul, c.marg_fst s a]
+  rw [← hfull, ← Finset.sum_filter_add_sum_filter_not univ
+    (fun p : A × A => p.1 ≠ p.2), add_comm]
+  congr 1
+  unfold agreeStep
+  refine Finset.sum_nbij' (fun a : A => ((a, a) : A × A)) (fun p : A × A => p.1)
+    (fun a _ => by simp) (fun _ _ => mem_univ _) (fun _ _ => rfl) ?_ ?_
+  · intro p hp
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hp
+    exact Prod.ext rfl hp
+  · intro a _
+    rfl
+
+/-- The same split on the `π̃` side. -/
+theorem agreeStep_add_dis_snd (M : FiniteMDP S A) (c : Coupling π π' α)
+    (s s' : S) :
+    agreeStep M c s s'
+      + ∑ p ∈ univ.filter (fun p : A × A => p.1 ≠ p.2),
+          (c.joint s) p * (M.P s p.2) s'
+      = step M π' s s' := by
+  have hfull : ∑ p : A × A, (c.joint s) p * (M.P s p.2) s' = step M π' s s' := by
+    rw [Fintype.sum_prod_type_right]
+    unfold step
+    refine Finset.sum_congr rfl fun b _ => ?_
+    show ∑ a, (c.joint s) (a, b) * (M.P s b) s' = (π' s) b * (M.P s b) s'
+    rw [← Finset.sum_mul, c.marg_snd s b]
+  rw [← hfull, ← Finset.sum_filter_add_sum_filter_not univ
+    (fun p : A × A => p.1 ≠ p.2), add_comm]
+  congr 1
+  unfold agreeStep
+  refine Finset.sum_nbij' (fun a : A => ((a, a) : A × A)) (fun p : A × A => p.1)
+    (fun a _ => by simp) (fun _ _ => mem_univ _) (fun _ _ => rfl) ?_ ?_
+  · intro p hp
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hp
+    exact Prod.ext rfl hp
+  · intro a _
+    rfl
+
+/-- **The `π`-marginal of the trajectory coupling is `visit M π`.** -/
+theorem cv_marg_fst (M : FiniteMDP S A) (c : Coupling π π' α) (s₀ : S) :
+    ∀ (t : ℕ) (s : S),
+      cvAgree M c s₀ t s + ∑ s2, cvDis M c s₀ t (s, s2) = visit M π t s₀ s
+  | 0, s => by simp
+  | t + 1, s' => by
+    rw [cvAgree_succ]
+    have hdis : ∑ s2, cvDis M c s₀ (t + 1) (s', s2)
+        = (∑ s, cvAgree M c s₀ t s
+              * ∑ p ∈ univ.filter (fun p : A × A => p.1 ≠ p.2),
+                  (c.joint s) p * (M.P s p.1) s')
+          + ∑ y : S × S, cvDis M c s₀ t y * step M π y.1 s' := by
+      rw [Finset.sum_congr rfl (fun s2 _ => cvDis_succ M c s₀ t (s', s2)),
+        Finset.sum_add_distrib]
+      congr 1
+      · rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun s _ => ?_
+        rw [← Finset.mul_sum]
+        congr 1
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun p _ => ?_
+        show ∑ i : S, (c.joint s) p * ((M.P s p.1) s' * (M.P s p.2) i)
+          = (c.joint s) p * (M.P s p.1) s'
+        rw [← Finset.mul_sum, ← Finset.mul_sum, (M.P s p.2).sum_eq_one, mul_one]
+      · rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun y _ => ?_
+        show ∑ i : S, cvDis M c s₀ t y * (step M π y.1 s' * step M π' y.2 i)
+          = cvDis M c s₀ t y * step M π y.1 s'
+        rw [← Finset.mul_sum, ← Finset.mul_sum, step_sum_eq_one M π' y.2, mul_one]
+    rw [hdis]
+    have hind : ∀ y : S × S, cvDis M c s₀ t y * step M π y.1 s'
+        = cvDis M c s₀ t y * step M π y.1 s' := fun _ => rfl
+    -- regroup: agree-branch splits into agreeStep and the disagreement leak
+    have hkey : (∑ s, cvAgree M c s₀ t s * agreeStep M c s s')
+          + ((∑ s, cvAgree M c s₀ t s
+                * ∑ p ∈ univ.filter (fun p : A × A => p.1 ≠ p.2),
+                    (c.joint s) p * (M.P s p.1) s')
+            + ∑ y : S × S, cvDis M c s₀ t y * step M π y.1 s')
+        = (∑ s, cvAgree M c s₀ t s * step M π s s')
+          + ∑ y : S × S, cvDis M c s₀ t y * step M π y.1 s' := by
+      rw [← add_assoc, ← Finset.sum_add_distrib]
+      congr 1
+      refine Finset.sum_congr rfl fun s _ => ?_
+      rw [← mul_add, agreeStep_add_dis_fst M c s s']
+    rw [hkey]
+    -- now use the induction hypothesis state by state
+    have hIH : ∀ s : S, cvAgree M c s₀ t s + ∑ s2, cvDis M c s₀ t (s, s2)
+        = visit M π t s₀ s := fun s => cv_marg_fst M c s₀ t s
+    have hflat : ∑ y : S × S, cvDis M c s₀ t y * step M π y.1 s'
+        = ∑ s, (∑ s2, cvDis M c s₀ t (s, s2)) * step M π s s' := by
+      rw [Fintype.sum_prod_type]
+      exact Finset.sum_congr rfl fun s _ => by rw [Finset.sum_mul]
+    rw [hflat, ← Finset.sum_add_distrib, visit_succ]
+    refine Finset.sum_congr rfl fun s _ => ?_
+    rw [← add_mul, hIH s]
+
+end Lemma3Marginals
 end Proofs
 end PolicyGradient
