@@ -363,6 +363,153 @@ theorem VsoftStarDisc_eq_VsoftDisc_softOptimalPolicy (M : FiniteMDP S A) (τ : �
   rw [VsoftStarDisc_eq_VsoftOpt M τ hτ hr hγ₀ hγ₁ s,
     VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s]
 
+
+/-! ## 3. Mei's Lemma 26 — the soft sub-optimality gap IS an occupancy-weighted KL
+
+**Verbatim, Mei et al., Lemma 26 (Soft sub-optimality lemma), Eq. (724)**:
+
+> For any policy `π`,
+> `Ṽ^{π_τ^*}(ρ) − Ṽ^{π}(ρ)
+>   = (1/(1−γ)) ∑_s [d_ρ^{π}(s) · τ · D_KL(π(·|s)‖π_τ^*(·|s))]`.
+
+(Our `dinf` is unnormalized — it sums to `1/(1−γ)` rather than `1` — so the
+paper's compensating `1/(1−γ)` does not appear here. Same statement, this repo's
+convention throughout; cf. `perfDiffSoft`.)
+
+This is now **provable**, because `π*_τ` exists. `perfDiffSoft` run in the
+direction `π := π*_τ`, `π' := π_θ` gives
+
+  `Ṽ^{π_θ}(s₀) − Ṽ*_τ(s₀) = ∑_s d^{π_θ}(s₀,s)·[advGapSoft + τ·entGap]`,
+
+and the bracket collapses, state by state, to `−τ·KL(π_θ(·|s)‖π*_τ(·|s))`:
+expanding `Ã^{π*_τ}` and folding `entGap`'s `+τ ∑ π_θ log π*` against the
+advantage's `−τ ∑ π_θ log π*` leaves `softBackup τ (π_θ s) (Q̃*_τ(s,·)) − Ṽ*_τ(s)`,
+which is exactly (minus) `softBackup_sub_eq_KL`. -/
+
+/-- The per-state KL divergence `D_KL(π(·|s) ‖ π*_τ(·|s))`, written without a
+`log`-of-a-ratio so that zero probabilities are harmless. -/
+noncomputable def klToSoftOpt (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (π : Policy S A) (s : S) : ℝ :=
+  ∑ a, (π s) a
+    * (Real.log ((π s) a) - Real.log ((softOptimalPolicy M τ hτ hγ₀ hγ₁ s) a))
+
+/-- **The state-local collapse.** The bracket of `perfDiffSoft` at `π = π*_τ` is
+exactly `−τ·D_KL(π(·|s) ‖ π*_τ(·|s))`. -/
+theorem advGapSoft_add_entGap_softOpt (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (s : S) :
+    advGapSoft M (softOptimalPolicy M τ hτ hγ₀ hγ₁) π τ s
+        + τ * entGap (softOptimalPolicy M τ hτ hγ₀ hγ₁) π s
+      = -(τ * klToSoftOpt M τ hτ hγ₀ hγ₁ π s) := by
+  set ps : Policy S A := softOptimalPolicy M τ hτ hγ₀ hγ₁ with hps
+  -- `Q̃^{π*_τ} = Q̃*_τ`, since `Ṽ^{π*_τ} = Ṽ*_τ`.
+  have hQ : ∀ a, QsoftDisc M ps τ s a = QsoftOpt M τ hτ hγ₀ hγ₁ s a := by
+    intro a
+    unfold QsoftDisc QsoftOpt
+    refine congrArg _ (congrArg _ (Finset.sum_congr rfl fun s' _ => ?_))
+    rw [VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s']
+  have hV : VsoftDisc M ps τ s = VsoftOpt M τ hτ hγ₀ hγ₁ s :=
+    VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s
+  -- Expand both terms and cancel the two `τ ∑ π log π*` pieces.
+  have hexp : advGapSoft M ps π τ s + τ * entGap ps π s
+      = ((∑ a, (π s) a * QsoftOpt M τ hτ hγ₀ hγ₁ s a)
+            + τ * entropy (π s))
+        - VsoftOpt M τ hτ hγ₀ hγ₁ s := by
+    unfold advGapSoft advSoft entGap entropy
+    have h1 : ∑ a, (π s) a * (QsoftDisc M ps τ s a - τ * Real.log ((ps s) a)
+          - VsoftDisc M ps τ s)
+        = (∑ a, (π s) a * QsoftOpt M τ hτ hγ₀ hγ₁ s a)
+          - τ * (∑ a, (π s) a * Real.log ((ps s) a))
+          - VsoftOpt M τ hτ hγ₀ hγ₁ s := by
+      have hstep : ∑ a, (π s) a * (QsoftDisc M ps τ s a - τ * Real.log ((ps s) a)
+            - VsoftDisc M ps τ s)
+          = (∑ a, (π s) a * QsoftDisc M ps τ s a)
+            - τ * (∑ a, (π s) a * Real.log ((ps s) a))
+            - (∑ a, (π s) a) * VsoftDisc M ps τ s := by
+        rw [Finset.mul_sum, Finset.sum_mul, ← Finset.sum_sub_distrib,
+          ← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun a _ => by ring
+      rw [hstep, (π s).sum_eq_one, one_mul, hV]
+      congr 2
+      exact Finset.sum_congr rfl fun a _ => by rw [hQ a]
+    have h2 : ∑ a, (π s) a * (Real.log ((ps s) a) - Real.log ((π s) a))
+        = (∑ a, (π s) a * Real.log ((ps s) a))
+          - ∑ a, (π s) a * Real.log ((π s) a) := by
+      rw [← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun a _ => by ring
+    rw [h1, h2]; ring
+  rw [hexp]
+  -- The right-hand side is `softBackup τ (π s) Q̃*_τ(s,·) − Ṽ*_τ(s)`, and
+  -- `Ṽ*_τ(s) = softBackup τ (softmax(Q̃*_τ/τ)) Q̃*_τ` by `VsoftOpt_eq_softBackup`.
+  have hgap := softBackup_sub_eq_KL τ hτ (QsoftOpt M τ hτ hγ₀ hγ₁ s) (π s)
+  have hstar : softBackup τ (softmax (fun a => QsoftOpt M τ hτ hγ₀ hγ₁ s a / τ))
+        (QsoftOpt M τ hτ hγ₀ hγ₁ s)
+      = VsoftOpt M τ hτ hγ₀ hγ₁ s :=
+    (VsoftOpt_eq_softBackup M τ hτ hγ₀ hγ₁ s).symm
+  rw [hstar] at hgap
+  have hbk : softBackup τ (π s) (QsoftOpt M τ hτ hγ₀ hγ₁ s)
+      = (∑ a, (π s) a * QsoftOpt M τ hτ hγ₀ hγ₁ s a) + τ * entropy (π s) := rfl
+  have hkl : klToSoftOpt M τ hτ hγ₀ hγ₁ π s
+      = ∑ a, (π s) a * (Real.log ((π s) a)
+          - Real.log ((softmax (fun a => QsoftOpt M τ hτ hγ₀ hγ₁ s a / τ)) a)) := rfl
+  rw [hkl]
+  linarith [hgap, hbk.le, hbk.ge]
+
+/-- **Mei's Lemma 26 (soft sub-optimality), as an exact identity.**
+
+`Ṽ*_τ(s₀) − Ṽ^π(s₀) = ∑_s d^π(s₀,s) · τ · D_KL(π(·|s) ‖ π*_τ(·|s))`.
+
+Quoted verbatim in the section docstring. This puts the KL on Lemma 15's
+right-hand side. -/
+theorem soft_subopt_eq_KL (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (s₀ : S) :
+    VsoftStarDisc M τ s₀ - VsoftDisc M π τ s₀
+      = ∑ s, dinf M π s₀ s * (τ * klToSoftOpt M τ hτ hγ₀ hγ₁ π s) := by
+  set ps : Policy S A := softOptimalPolicy M τ hτ hγ₀ hγ₁ with hps
+  have hpd := perfDiffSoft M ps π τ hτ.le hr hγ₀ hγ₁ s₀
+  have hstar : VsoftStarDisc M τ s₀ = VsoftDisc M ps τ s₀ :=
+    VsoftStarDisc_eq_VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s₀
+  unfold pdSoft at hpd
+  rw [hstar]
+  have hcollapse : ∑ s, dinf M π s₀ s
+        * (advGapSoft M ps π τ s + τ * entGap ps π s)
+      = ∑ s, dinf M π s₀ s * (-(τ * klToSoftOpt M τ hτ hγ₀ hγ₁ π s)) :=
+    Finset.sum_congr rfl fun s _ => by
+      rw [advGapSoft_add_entGap_softOpt M τ hτ hr hγ₀ hγ₁ π s]
+  rw [hcollapse] at hpd
+  have hneg : ∑ s, dinf M π s₀ s * (-(τ * klToSoftOpt M τ hτ hγ₀ hγ₁ π s))
+      = -∑ s, dinf M π s₀ s * (τ * klToSoftOpt M τ hτ hγ₀ hγ₁ π s) := by
+    rw [← Finset.sum_neg_distrib]
+    exact Finset.sum_congr rfl fun s _ => by ring
+  rw [hneg] at hpd
+  linarith
+
+/-- The KL to `π*_τ` is nonnegative — so the soft sub-optimality gap is too, and
+`soft_subopt_eq_KL` reads as a genuine gap decomposition. -/
+theorem klToSoftOpt_nonneg (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (π : Policy S A) (s : S) :
+    0 ≤ klToSoftOpt M τ hτ hγ₀ hγ₁ π s := by
+  set P : Dist A := softOptimalPolicy M τ hτ hγ₀ hγ₁ s with hP
+  have hPpos : ∀ a, 0 < P a := fun a => softOptimalPolicy_pos M τ hτ hγ₀ hγ₁ s a
+  have hterm : ∀ a, (π s) a - P a ≤ (π s) a * (Real.log ((π s) a) - Real.log (P a)) := by
+    intro a
+    rcases eq_or_lt_of_le ((π s).nonneg a) with h0 | h0
+    · rw [← h0]; simp only [zero_mul, zero_sub, neg_nonpos, sub_zero]
+      linarith [(hPpos a).le]
+    · have hx : (0:ℝ) < P a / (π s) a := div_pos (hPpos a) h0
+      have hlog := Real.log_le_sub_one_of_pos hx
+      rw [Real.log_div (ne_of_gt (hPpos a)) (ne_of_gt h0)] at hlog
+      have hmul := mul_le_mul_of_nonneg_left hlog h0.le
+      have hrw : (π s) a * (P a / (π s) a - 1) = P a - (π s) a := by field_simp
+      rw [hrw] at hmul
+      nlinarith [hmul]
+  have hsum : ∑ a, ((π s) a - P a)
+      ≤ ∑ a, (π s) a * (Real.log ((π s) a) - Real.log (P a)) :=
+    Finset.sum_le_sum fun a _ => hterm a
+  rw [Finset.sum_sub_distrib, P.sum_eq_one, (π s).sum_eq_one, sub_self] at hsum
+  exact hsum
+
 end SoftOptimal
 
 end Proofs
