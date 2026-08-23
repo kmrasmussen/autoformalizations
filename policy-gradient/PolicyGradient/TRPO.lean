@@ -4,6 +4,7 @@ Copyright (c) 2026. Released under Apache 2.0 license.
 import PolicyGradient.Meta.Paper
 import PolicyGradient.Target
 import PolicyGradient.Proofs
+import PolicyGradient.Proofs.TRPO
 
 /-!
 # TRPO.lean — frozen goals for Trust Region Policy Optimization
@@ -41,24 +42,10 @@ namespace PolicyGradient
 variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
 variable [Nonempty S] [Nonempty A]
 
-/-! ### The surrogate objective -/
+/-! ### The surrogate objective
 
-/-- TRPO's surrogate `L_π(π̃)`, VERBATIM from eq. (3):
-
-> `L_π(π̃) = η(π) + ∑_s ρ_π(s) ∑_a π̃(a|s) A_π(s,a)`
-
-It replaces the *new* policy's occupancy `ρ_{π̃}` with the *old* policy's `ρ_π`,
-which is exactly the approximation Theorem 1 bounds the error of. Note `ρ_π` is
-this repo's `dinf` (unnormalized — see the warning on `mismatchCoeff`). -/
-noncomputable def trpoSurrogate (M : FiniteMDP S A) (π π' : Policy S A) (s₀ : S) : ℝ :=
-  Vinf M π s₀ + ∑ s, dinf M π s₀ s * ∑ a, (π' s) a * advInf M π s a
-
-/-- Total variation distance between the two policies at a state. -/
-noncomputable def tvAt (π π' : Policy S A) (s : S) : ℝ :=
-  (1 / 2) * ∑ a, |(π s) a - (π' s) a|
-
-/-- `α = D_TV^max(π_old, π_new)` — the maximum over states. -/
-noncomputable def tvMax (π π' : Policy S A) : ℝ := ⨆ s : S, tvAt π π' s
+`trpoSurrogate`, `tvAt` and `tvMax` are defined in `Target.lean` — this file
+holds only the frozen claims. -/
 
 /-! ### Lemma 1 — the performance difference identity -/
 
@@ -78,7 +65,8 @@ self-contained and the citation is explicit. -/
 theorem trpo_lemma1 (M : FiniteMDP S A) (π π' : Policy S A)
     (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s₀ : S) :
     Vinf M π' s₀ - Vinf M π s₀
-      = ∑ s, dinf M π' s₀ s * ∑ a, (π' s) a * advInf M π s a := sorry
+      = ∑ s, dinf M π' s₀ s * ∑ a, (π' s) a * advInf M π s a :=
+  Proofs.trpo_lemma1_proof M π π' hr hγ₀ hγ₁ s₀
 
 /-! ### Theorem 1 — the monotonic improvement bound -/
 
@@ -105,7 +93,8 @@ theorem trpo_theorem1 (M : FiniteMDP S A) (π π' : Policy S A)
     (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
     (ε : ℝ) (hε : ∀ s a, |advInf M π s a| ≤ ε) (s₀ : S) :
     trpoSurrogate M π π' s₀ - 4 * M.γ * ε / (1 - M.γ) ^ 2 * tvMax π π' ^ 2
-      ≤ Vinf M π' s₀ := sorry
+      ≤ Vinf M π' s₀ :=
+  Proofs.trpo_theorem1_proof M π π' hr hγ₀ hγ₁ ε hε s₀
 
 /-! ### The KL corollary
 
@@ -132,6 +121,7 @@ theorem trpo_kl_bound (M : FiniteMDP S A) (π π' : Policy S A)
     (ε : ℝ) (hε : ∀ s a, |advInf M π s a| ≤ ε)
     (klMax : ℝ) (hkl : ∀ s, tvAt π π' s ^ 2 ≤ klMax) (s₀ : S) :
     trpoSurrogate M π π' s₀ - 4 * M.γ * ε / (1 - M.γ) ^ 2 * klMax
-      ≤ Vinf M π' s₀ := sorry
+      ≤ Vinf M π' s₀ :=
+  Proofs.trpo_kl_bound_proof M π π' hr hγ₀ hγ₁ ε hε klMax hkl s₀
 
 end PolicyGradient

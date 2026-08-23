@@ -167,4 +167,29 @@ Lemma 4.1 needs this one. -/
 noncomputable def advInf (M : FiniteMDP S A) (π : Policy S A) (s : S) (a : A) : ℝ :=
   M.r s a + M.γ * (∑ s', (M.P s a) s' * Vinf M π s') - Vinf M π s
 
+/-! ### TRPO vocabulary (Schulman et al., arXiv:1502.05477)
+
+TRPO's own definitions, kept here rather than in `TRPO.lean` because this file
+is where shared vocabulary lives: `Proofs/TRPO.lean` needs them, and a proof
+file must not import a goal file. They are built from `dinf` and `advInf`, so
+they belong beside them. -/
+
+/-- TRPO's surrogate `L_π(π̃)`, VERBATIM from eq. (3):
+
+> `L_π(π̃) = η(π) + ∑_s ρ_π(s) ∑_a π̃(a|s) A_π(s,a)`
+
+It replaces the *new* policy's occupancy `ρ_{π̃}` with the *old* policy's `ρ_π`,
+which is exactly the approximation Theorem 1 bounds the error of. This repo's
+`dinf` is unnormalized and the paper's eq. (3) `ρ_π` is unnormalized too, so
+they agree and the paper's constant transfers unchanged. -/
+noncomputable def trpoSurrogate (M : FiniteMDP S A) (π π' : Policy S A) (s₀ : S) : ℝ :=
+  Vinf M π s₀ + ∑ s, dinf M π s₀ s * ∑ a, (π' s) a * advInf M π s a
+
+/-- Total variation distance between the two policies at a state. -/
+noncomputable def tvAt (π π' : Policy S A) (s : S) : ℝ :=
+  (1 / 2) * ∑ a, |(π s) a - (π' s) a|
+
+/-- `α = D_TV^max(π_old, π_new)` — the maximum over states. -/
+noncomputable def tvMax (π π' : Policy S A) : ℝ := ⨆ s : S, tvAt π π' s
+
 end PolicyGradient
