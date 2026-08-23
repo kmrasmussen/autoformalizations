@@ -2,6 +2,7 @@
 Copyright (c) 2026. Released under Apache 2.0 license.
 -/
 import PolicyGradient.Proofs.G9c
+import PolicyGradient.Proofs.Resid
 
 /-!
 # G9Cycle — breaking the Lemma 9 ↔ AKM 5.1 circular dependency
@@ -59,6 +60,131 @@ theorem Q_dominant_of_R2 (M : FiniteMDP S A)
 
 end StaticGap
 
+
+section MassPropagation
+
+/-- **Softmax mass order reflects logit order.**
+
+The converse of `softmax_mono`: the two coordinates share the denominator, so
+`π(b) ≤ π(a)` forces `w b ≤ w a`. -/
+theorem le_of_softmax_le (w : A → ℝ) (a b : A)
+    (h : (softmax w) b ≤ (softmax w) a) : w b ≤ w a := by
+  rw [softmax_apply, softmax_apply] at h
+  have hden : (0:ℝ) < ∑ a', Real.exp (w a') := softmax_denom_pos w
+  have hexp : Real.exp (w b) ≤ Real.exp (w a) := by
+    rw [div_le_div_iff_of_pos_right hden] at h
+    exact h
+  exact Real.exp_le_exp.mp hexp
+
+omit [Nonempty S] in
+/-- **Mei's Claim I(i), Case (a), Eq. (313)–(314).**
+
+Mass-dominance at `a*(s)` is *self-propagating* under a dominant gradient
+coordinate: `π_t(a*|s) ≥ π_t(a|s)` gives `θ_t(s,a*) ≥ θ_t(s,a)`, the update adds
+a larger number at `a*`, and softmax monotonicity carries the order to `t+1`.
+
+This is the step that lets Claim III be weakened from "the nice region holds at
+every later time" to "the nice region is *entered once*". -/
+theorem mass_dominant_step (M : FiniteMDP S A)
+    (F : VecPolicy S A (E S A))
+    (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
+    (μ : S) (θ : ℕ → E S A)
+    (hstep : ∀ t, θ (t + 1)
+      = θ t + ((1 - M.γ) ^ 3 / 8) • gradient (fun w => Vinf M (F.toPolicy w) μ) (θ t))
+    (hγ₁ : M.γ < 1) (astar : S → A) (t : ℕ) (s : S)
+    (hmass : ∀ a, (F.toPolicy (θ t) s) a ≤ (F.toPolicy (θ t) s) (astar s))
+    (hdom : ∀ a, (gradient (fun w => Vinf M (F.toPolicy w) μ) (θ t)) (s, a)
+      ≤ (gradient (fun w => Vinf M (F.toPolicy w) μ) (θ t)) (s, astar s)) :
+    ∀ a, (F.toPolicy (θ (t+1)) s) a ≤ (F.toPolicy (θ (t+1)) s) (astar s) := by
+  have hη : (0:ℝ) ≤ (1 - M.γ) ^ 3 / 8 := by
+    have : (0:ℝ) ≤ 1 - M.γ := by linarith
+    positivity
+  have hlogit : ∀ a, θ (t+1) (s, a)
+      = θ t (s, a) + ((1 - M.γ) ^ 3 / 8)
+        * (gradient (fun w => Vinf M (F.toPolicy w) μ) (θ t)) (s, a) := by
+    intro a
+    have h := congrArg (fun v : E S A => v (s, a)) (hstep t)
+    simp only [PiLp.add_apply, PiLp.smul_apply, smul_eq_mul] at h
+    exact h
+  intro a
+  -- logit order at time `t`, from the mass order
+  have hwt : θ t (s, a) ≤ θ t (s, astar s) := by
+    have := hmass a
+    rw [hF (θ t) s a, hF (θ t) s (astar s)] at this
+    exact le_of_softmax_le (fun a' => θ t (s, a')) (astar s) a this
+  -- logit order at time `t+1`
+  have hwt1 : θ (t+1) (s, a) ≤ θ (t+1) (s, astar s) := by
+    rw [hlogit a, hlogit (astar s)]
+    have := mul_le_mul_of_nonneg_left (hdom a) hη
+    linarith
+  rw [hF (θ (t+1)) s a, hF (θ (t+1)) s (astar s)]
+  exact softmax_mono (fun a' => θ (t+1) (s, a')) (astar s) a hwt1
+
+end MassPropagation
+
+section SingleEntry
+
+/-- **Mass-dominance, once established, never lapses.**
+
+Given `Q^{π_t}`-dominance of `astar s` at every time from `T` on, mass-dominance
+at the single time `T` propagates to all later times: `grad_dominant_of_Qmax`
+turns (Q-dominance + mass-dominance) into gradient dominance, and
+`mass_dominant_step` carries mass-dominance one step forward. -/
+theorem mass_dominant_forever (M : FiniteMDP S A)
+    (F : VecPolicy S A (E S A))
+    (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (μ : S) (θ : ℕ → E S A)
+    (hstep : ∀ t, θ (t + 1)
+      = θ t + ((1 - M.γ) ^ 3 / 8) • gradient (fun w => Vinf M (F.toPolicy w) μ) (θ t))
+    (astar : S → A) (s : S) (T : ℕ)
+    (hQ : ∀ t, T ≤ t → ∀ a, Qinf M (F.toPolicy (θ t)) s a
+      ≤ Qinf M (F.toPolicy (θ t)) s (astar s))
+    (hmassT : ∀ a, (F.toPolicy (θ T) s) a ≤ (F.toPolicy (θ T) s) (astar s)) :
+    ∀ t, T ≤ t → ∀ a, (F.toPolicy (θ t) s) a ≤ (F.toPolicy (θ t) s) (astar s) := by
+  intro t ht
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le ht
+  clear ht
+  induction k with
+  | zero => simpa using hmassT
+  | succ k ih =>
+      have hmass := ih
+      have hdom : ∀ a,
+          (gradient (fun w => Vinf M (F.toPolicy w) μ) (θ (T + k))) (s, a)
+            ≤ (gradient (fun w => Vinf M (F.toPolicy w) μ) (θ (T + k))) (s, astar s) :=
+        fun a => grad_dominant_of_Qmax M F hF hr hγ₀ hγ₁ μ (θ (T + k)) s (astar s)
+          (hQ (T + k) (Nat.le_add_right _ _)) hmass a
+      have hres := mass_dominant_step M F hF μ θ hstep hγ₁ astar (T + k) s hmass hdom
+      intro a
+      have := hres a
+      rwa [show T + (k + 1) = T + k + 1 from rfl]
+
+/-- **Mei's Lemma 9 from a SINGLE entry into the nice region.**
+
+The improvement over `g9_of_eventually_nice`: mass-dominance is required at the
+**one** time `T s`, not at every `t ≥ T s`. `mass_dominant_forever` supplies the
+rest, so this is faithful to what Mei's Claim III actually produces — his Claim
+III enters `N_c(s) ∩ R₂(s) ∩ R₃(s)` at the single time `t₀(s)` and then appeals
+to Claim I(i) for invariance. -/
+theorem g9_of_single_entry (M : FiniteMDP S A)
+    (F : VecPolicy S A (E S A))
+    (hF : ∀ θ s a, (F.toPolicy θ s) a = softmax (fun a' => θ (s, a')) a)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (μ : S) (θ : ℕ → E S A)
+    (hstep : ∀ t, θ (t + 1)
+      = θ t + ((1 - M.γ) ^ 3 / 8) • gradient (fun w => Vinf M (F.toPolicy w) μ) (θ t))
+    (astar : S → A) (T : S → ℕ)
+    (hQ : ∀ s, ∀ t, T s ≤ t → ∀ a, Qinf M (F.toPolicy (θ t)) s a
+      ≤ Qinf M (F.toPolicy (θ t)) s (astar s))
+    (hmass : ∀ s, ∀ a, (F.toPolicy (θ (T s)) s) a ≤ (F.toPolicy (θ (T s)) s) (astar s)) :
+    ∃ c : ℝ, 0 < c ∧ ∀ t, c ≤ ⨅ s : S, (F.toPolicy (θ t) s) (astar s) := by
+  refine g9_of_eventually_nice M F hF hr hγ₀ hγ₁ μ θ hstep astar T ?_
+  intro s t ht
+  refine ⟨hQ s t ht, ?_⟩
+  exact mass_dominant_forever M F hF hr hγ₀ hγ₁ μ θ hstep astar s (T s)
+    (hQ s) (hmass s) t ht
+
+end SingleEntry
 end
 
 end Proofs
