@@ -114,14 +114,16 @@ worth recording for the next attempt:
   `Conv6.gap_eq_zero_of_gapSource_eq_zero` this cleanly splits the problem into
   the fully-tied case (closed, gap identically zero) and the case `c_t > 0`
   somewhere, where the direction question is genuinely about a positive vector.
-* The occupancy `d^{(t)}_μ(s)` is bounded below by `(1-γ)·μ(s) > 0` in the
-  normalised convention and is bounded above; so the loop in §3 is a loop about
-  *ratios*, not about degeneration.  A uniform two-sided bound on
-  `d^{(t)}_μ(s₁)/d^{(t)}_μ(s₂)` would already reduce the direction question to a
-  bounded-distortion comparison of the abandoned masses.  That bound does not
-  need the limit policy — only positivity and boundedness of occupancies — and
-  is the single most promising missing lemma.  **That is the recommended next
-  attack**: prove `dinf`-ratio bounds uniform in the policy, then redo §3.
+* The occupancy `d^{(t)}_μ(s)` is bounded **two-sidedly and uniformly in the
+  policy**: `μ s ≤ d^π_μ(s) ≤ 1/(1-γ)` (`dinfDist_mem_Icc` in §4 below,
+  assembled from `Proofs.mu_le_dinfDist` and `Proofs.dinf_le_one_div`).  So the
+  loop in §3 is a loop about *ratios*, not about degeneration, and
+  `dinfDist_ratio_le` bounds those ratios by `1/((1-γ)·μ s₂)` — a constant of
+  `μ` and `γ` alone.  §4 and §5 carry this out and show where it still stops:
+  bounded distortion is strictly weaker than convergent distortion.  **The
+  recommended next attack** is stated at the end of §5: find a second-order
+  cancellation in the cross-state difference of `d^{(t)}_μ(s)·π_t(a|s)·A^{(t)}(s,a)`,
+  since a mere bound on it provably does not suffice.
 -/
 
 namespace PolicyGradient
@@ -358,7 +360,7 @@ d^{π}_μ(s₁) / d^{π'}_μ(s₂) ≤ 1 / ((1-γ) · μ s₂).
 ```
 
 The right-hand side depends only on `μ` and `γ` — **not on the policy**.  This
-is the bound header §3 named as the single most promising missing lemma, and it
+is the bound header §3 named as the missing ingredient, and it
 does break the loop at the occupancy step: the driving factors of
 `untied_gap_increment` at two different states differ by at most a fixed
 constant, so the relative decay of abandoned masses across states is a
@@ -405,11 +407,13 @@ constant.  The interleaved-staircase construction of
 `Conv5.argmax_not_eventually_stable` fits inside a bounded ratio window, so the
 bound proved here does not by itself exclude it.
 
-**Precise statement of what remains.**  Clause 3 of
-`Conv6.softmax_policy_converges_of_tied_argmax_stable` now reduces to:
+**Precise statement of what remains** (a route description, not a proved
+reduction — no theorem below establishes the equivalence).  To reach clause 3 of
+`Conv6.softmax_policy_converges_of_tied_argmax_stable` along this route one now
+needs:
 
 > the ratios `c_t(s₁)/c_t(s₂)` — equivalently, by `gapSource_eq_tied_sum`, the
-> ratios of fixed-weight sums of abandoned masses at different states —
+> ratios of fixed-weight sums of abandoned masses at different states — to
 > **converge**, not merely stay bounded.
 
 By `untied_gap_increment` the logarithmic derivative of an abandoned mass at `s`
