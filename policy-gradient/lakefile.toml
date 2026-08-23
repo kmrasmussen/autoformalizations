@@ -17,3 +17,8 @@ name = "PolicyGradient"
 name = "paper_lint"
 root = "Main"
 supportInterpreter = true
+
+[[lean_exe]]
+name = "goal_export"
+root = "Export"
+supportInterpreter = true

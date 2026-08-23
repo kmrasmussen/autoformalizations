@@ -3,6 +3,7 @@ Copyright (c) 2026. Released under Apache 2.0 license.
 -/
 import PolicyGradient.Meta.Paper
 import PolicyGradient.Target
+import PolicyGradient.Proofs.GAE
 
 /-!
 # GAE.lean — frozen goals from Generalized Advantage Estimation
@@ -54,7 +55,8 @@ theorem gae_weighted_average_eq_residual_sum
     (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
     (δ : ℕ → ℝ) (R : ℝ) (hδ : ∀ l, |δ l| ≤ R) :
     (1 - lam) * ∑' k : ℕ, lam ^ k * kStepEst M δ (k + 1)
-      = ∑' l : ℕ, (M.γ * lam) ^ l * δ l := sorry
+      = ∑' l : ℕ, (M.γ * lam) ^ l * δ l :=
+  Proofs.gae_weighted_average_eq_residual_sum_proof M lam hlam₀ hlam₁ hγ₀ hγ₁ δ R hδ
 
 /-! ### The two special cases -/
 
@@ -64,7 +66,8 @@ theorem gae_weighted_average_eq_residual_sum
 @[paper "GAE2016" "eq. (17)"]
 theorem gae_lambda_zero (M : FiniteMDP S A) (V : S → ℝ) (s : S) (a : A)
     (δ : ℕ → ℝ) (hδ : δ 0 = tdResidual M V s a) :
-    ∑' l : ℕ, (M.γ * 0) ^ l * δ l = tdResidual M V s a := sorry
+    ∑' l : ℕ, (M.γ * 0) ^ l * δ l = tdResidual M V s a :=
+  Proofs.gae_lambda_zero_proof M V s a δ hδ
 
 /-- **GAE(γ, 1)**, VERBATIM from eq. (18):
 
@@ -79,7 +82,8 @@ theorem gae_lambda_one_telescopes
     (M : FiniteMDP S A) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
     (V : ℕ → ℝ) (r : ℕ → ℝ) (Rb : ℝ) (hV : ∀ t, |V t| ≤ Rb) (hr : ∀ t, |r t| ≤ Rb)
     (δ : ℕ → ℝ) (hδ : ∀ l, δ l = r l + M.γ * V (l + 1) - V l) :
-    ∑' l : ℕ, M.γ ^ l * δ l = (∑' l : ℕ, M.γ ^ l * r l) - V 0 := sorry
+    ∑' l : ℕ, M.γ ^ l * δ l = (∑' l : ℕ, M.γ ^ l * r l) - V 0 :=
+  Proofs.gae_lambda_one_telescopes_proof M hγ₀ hγ₁ V r Rb hV hr δ hδ
 
 /-! ### The TD residual is the advantage when `V = V^π`
 
@@ -101,6 +105,7 @@ successor), so this is an identity, and it is the one place the paper's chain
 is fully deterministic. -/
 @[paper "GAE2016" "eq. (10)"]
 theorem tdResidual_eq_adv (M : FiniteMDP S A) (π : Policy S A) (s : S) (a : A) :
-    tdResidual M (Vinf M π) s a = advInf M π s a := sorry
+    tdResidual M (Vinf M π) s a = advInf M π s a :=
+  Proofs.tdResidual_eq_adv_proof M π s a
 
 end PolicyGradient
