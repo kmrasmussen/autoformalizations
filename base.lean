@@ -710,3 +710,122 @@ theorem klSoftmax_le (w w' : A → ℝ) (c B : ℝ)
   rw [hBsq] at hh
   linarith
 
+end Hoeffding
+
+
+/-! ## 5. The upper half of Lemma 15's proof — Mei's Eqs. (521)–(525)
+
+The **soft-greedy policy** `π̄_θ(·|s) = softmax(Q̃^{π_θ}(s,·)/τ)` (Mei's Eq. 513)
+is *not* `π*_τ`: it is one soft policy-improvement step from `π_θ`. Mei's chain
+bounds the sub-optimality gap by an occupancy-weighted KL **to `π̄_θ`**, which is
+what the gradient can see:
+
+> `Ṽ^{π*_τ}(ρ) − Ṽ^{π_θ}(ρ)`
+> `= (1/(1−γ)) ∑_s d_ρ^{π*_τ}(s)·[∑_a π*_τ(a|s)(Q̃^{π_θ}(s,a) − τ log π*_τ(a|s)) − Ṽ^{π_θ}(s)]`  (521)
+> `≤ (1/(1−γ)) ∑_s d_ρ^{π*_τ}(s)·[τ log ∑_a exp(Q̃^{π_θ}(s,a)/τ) − Ṽ^{π_θ}(s)]`   (522)
+> `= (1/(1−γ)) ∑_s d_ρ^{π*_τ}(s)·τ·D_KL(π_θ(·|s)‖π̄_θ(·|s))`                     (523)
+> `≤ (1/(1−γ)) ∑_s d_ρ^{π*_τ}(s)·(τ/2)·‖Q̃^{π_θ}(s,·)/τ − θ(s,·) − c·1‖_∞²`     (524, by Lemma 27)
+
+Step (521) is `perfDiffSoft` at `π' = π*_τ`; (522) is `softBackup_le`; (523) is
+`VsoftDisc_softBellman_gap`; (524) is `klSoftmax_le`, proved above. All four are
+now available, so this half goes through in full. -/
+
+section SoftGreedy
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-- **Mei's Eq. (513) — the soft-greedy policy** `π̄_θ(·|s) = softmax(Q̃^{π_θ}(s,·)/τ)`,
+one soft policy-improvement step from `π`.
+
+Distinct from `softOptimalPolicy`: `π̄` is greedy against `π`'s *own* soft
+action-values, whereas `π*_τ` is greedy against the optimal ones. -/
+noncomputable def softGreedy (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ) :
+    Policy S A :=
+  fun s => softmax (fun a => QsoftDisc M π τ s a / τ)
+
+/-- **Mei's Eqs. (517)–(520).** The per-state soft Bellman optimality gap of `π`
+is exactly `τ` times the KL from `π` to its own soft-greedy improvement. -/
+theorem softBellman_gap_eq_KL_softGreedy (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ)
+    (hτ : 0 < τ) (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (s : S) :
+    lse τ (QsoftDisc M π τ s) - VsoftDisc M π τ s
+      = τ * ∑ a, (π s) a
+          * (Real.log ((π s) a) - Real.log ((softGreedy M π τ s) a)) :=
+  VsoftDisc_softBellman_gap M π τ hτ hr hγ₀ hγ₁ s
+
+/-- **Mei's Eqs. (521)–(523).** The soft sub-optimality gap is bounded by the
+`d^{π*_τ}`-weighted soft Bellman optimality gap of `π`.
+
+This is the *inequality* that replaces `soft_subopt_eq_KL`'s exact identity when
+one wants the KL to be to `π̄_θ` (which the gradient sees) rather than to `π*_τ`
+(which it does not). -/
+theorem soft_subopt_le_bellman_gap (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (s₀ : S) :
+    VsoftStarDisc M τ s₀ - VsoftDisc M π τ s₀
+      ≤ ∑ s, dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s
+          * (lse τ (QsoftDisc M π τ s) - VsoftDisc M π τ s) := by
+  set ps : Policy S A := softOptimalPolicy M τ hτ hγ₀ hγ₁ with hps
+  -- (521): `perfDiffSoft` at `π' = π*_τ`.
+  have hpd := perfDiffSoft M π ps τ hτ.le hr hγ₀ hγ₁ s₀
+  have hstar : VsoftStarDisc M τ s₀ = VsoftDisc M ps τ s₀ :=
+    VsoftStarDisc_eq_VsoftDisc_softOptimalPolicy M τ hτ hr hγ₀ hγ₁ s₀
+  unfold pdSoft at hpd
+  rw [hstar, hpd]
+  refine Finset.sum_le_sum fun s _ => ?_
+  refine mul_le_mul_of_nonneg_left ?_ (dinf_nonneg M hγ₀ ps s₀ s)
+  -- (522): the bracket is `softBackup τ (π*_τ s) (Q̃^π(s,·)) − Ṽ^π(s)`, and
+  -- `softBackup_le` caps the first term by `lse τ (Q̃^π(s,·))`.
+  have hexpand : advGapSoft M π ps τ s + τ * entGap π ps s
+      = softBackup τ (ps s) (QsoftDisc M π τ s) - VsoftDisc M π τ s := by
+    unfold advGapSoft advSoft entGap softBackup entropy
+    have h1 : ∑ a, (ps s) a * (QsoftDisc M π τ s a - τ * Real.log ((π s) a)
+          - VsoftDisc M π τ s)
+        = (∑ a, (ps s) a * QsoftDisc M π τ s a)
+          - τ * (∑ a, (ps s) a * Real.log ((π s) a))
+          - VsoftDisc M π τ s := by
+      have hstep : ∑ a, (ps s) a * (QsoftDisc M π τ s a - τ * Real.log ((π s) a)
+            - VsoftDisc M π τ s)
+          = (∑ a, (ps s) a * QsoftDisc M π τ s a)
+            - τ * (∑ a, (ps s) a * Real.log ((π s) a))
+            - (∑ a, (ps s) a) * VsoftDisc M π τ s := by
+        rw [Finset.mul_sum, Finset.sum_mul, ← Finset.sum_sub_distrib,
+          ← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun a _ => by ring
+      rw [hstep, (ps s).sum_eq_one, one_mul]
+    have h2 : ∑ a, (ps s) a * (Real.log ((π s) a) - Real.log ((ps s) a))
+        = (∑ a, (ps s) a * Real.log ((π s) a))
+          - ∑ a, (ps s) a * Real.log ((ps s) a) := by
+      rw [← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun a _ => by ring
+    rw [h1, h2]; ring
+  rw [hexpand]
+  have hbk : softBackup τ (ps s) (QsoftDisc M π τ s) ≤ lse τ (QsoftDisc M π τ s) :=
+    softBackup_le τ hτ (QsoftDisc M π τ s) (ps s)
+  linarith
+
+/-- **Mei's Eq. (524), via Lemma 27.** The per-state soft Bellman optimality gap
+of a softmax policy is at most `(τ/2)·‖Q̃^{π_θ}(s,·)/τ − θ(s,·) − c·1‖_∞²`, for
+**every** shift `c`.
+
+This is where the square that Lemma 15's `[·]^{1/2}` undoes first appears. -/
+theorem bellman_gap_le_sq (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (w : S → A → ℝ)
+    (hw : ∀ s a, (π s) a = softmax (fun a' => w s a') a)
+    (s : S) (c B : ℝ)
+    (hB : ∀ a, |QsoftDisc M π τ s a / τ - w s a - c| ≤ B) :
+    lse τ (QsoftDisc M π τ s) - VsoftDisc M π τ s ≤ τ * (B ^ 2 / 2) := by
+  have hgap := softBellman_gap_eq_KL_softGreedy M π τ hτ hr hγ₀ hγ₁ s
+  have hπeq : π s = softmax (fun a' => w s a') := Dist.ext (fun a => hw s a)
+  have hkl : ∑ a, (π s) a * (Real.log ((π s) a) - Real.log ((softGreedy M π τ s) a))
+      = klSoftmax (fun a' => w s a') (fun a => QsoftDisc M π τ s a / τ) := by
+    unfold klSoftmax softGreedy
+    rw [hπeq]
+  rw [hgap, hkl]
+  refine mul_le_mul_of_nonneg_left ?_ hτ.le
+  letI : MeasurableSpace A := ⊤
+  haveI : MeasurableSingletonClass A := ⟨fun _ => trivial⟩
+  exact klSoftmax_le _ _ c B hB
+
+end SoftGreedy

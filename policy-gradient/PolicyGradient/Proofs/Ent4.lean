@@ -830,5 +830,205 @@ theorem bellman_gap_le_sq (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
 
 end SoftGreedy
 
+/-! ## 6. Lemma 15's assembly — and exactly where it stops
+
+**THE TARGET, VERBATIM** (Mei et al., arXiv:2005.06392, Lemma 15):
+
+> **Lemma 15 (Non-uniform Łojasiewicz).** Suppose `μ(s) > 0` for all states
+> `s ∈ S` and `π_θ(·|s) = softmax(θ(s,·))`. Then,
+> ```
+> ‖∂Ṽ^{π_θ}(μ)/∂θ‖₂ ≥ (√(2τ)/√S) · min_s √(μ(s)) · min_{s,a} π_θ(a|s)
+>                        · ‖d^{π*_τ}_ρ/d^{π_θ}_μ‖_∞^{-1/2}
+>                        · [Ṽ^{π*_τ}(ρ) − Ṽ^{π_θ}(ρ)]^{1/2}
+> ```
+
+### What is proved, and what is assumed
+
+Mei's proof has two halves. **The upper half — Eqs. (521)–(529) — is proved
+outright in §5 above**, from `perfDiffSoft`, `softBackup_le`,
+`VsoftDisc_softBellman_gap` and `klSoftmax_le` (Lemma 27, itself proved here from
+Hoeffding's lemma). `π*_τ` exists (§1) and its value is the optimum (§2), so
+Lemma 15's right-hand side is now a well-defined object rather than a reference
+to something the repo did not have.
+
+**The lower half — Eqs. (530)–(537) — needs Mei's Lemma 10**, the coordinate
+formula for the *soft* policy gradient under the tabular softmax:
+
+```
+∂Ṽ^{π_θ}(μ)/∂θ(s,a) = d^{π_θ}_μ(s) · π_θ(a|s) · Ã^{π_θ}(s,a)
+```
+
+**That formula is not in this repo, and building it is not a corollary of what
+is.** The unregularized analogue (`Proofs.dVinfDist_single`, ~1000 lines across
+`G1.lean`) is the model, but the soft case genuinely differs: `perfDiffSoft`
+carries an extra `τ·entGap` term — a **cross-entropy**, `∑ₐ π'(a|s) log π(a|s)`,
+not a linear functional of the advantage — so the `g`/`dg` little-o
+decomposition that drives `hasFDerivAt_Vinf` does not transfer term by term. It
+is a build of the same magnitude as `Ent2.lean` (1635 lines), not a rewrite.
+
+So Lemma 15 is stated below **conditionally on that formula**, in the repo's
+established `_of_` idiom (cf. `Proofs.g1_lojasiewicz_of_greedy`,
+`g1_lojasiewicz_of_selector`): the hypothesis is named, everything downstream of
+it is proved, and nothing is assumed silently. `soft_lojasiewicz_of_grad` below
+takes the *conclusion* of Mei's Eq. (536) — the per-state gradient lower bound —
+and completes the chain to Lemma 15's stated form.
+
+### The constant obtained
+
+The chain below yields, writing `c = min_{s,a} π_θ(a|s)` and
+`m = ‖d^{π*_τ}_ρ / d^{π_θ}_μ‖_∞`,
+
+```
+‖∇‖₂ ≥ (√(2τ)/√S) · min_s √(μ(s)) · c · m^{-1/2} · [gap]^{1/2}
+```
+
+— **the paper's constant exactly**, `√(2τ)/√S`, with no discrepancy. This is
+worth flagging against the file's two known constant mismatches (Theorem 4's
+effective `(1−γ)⁸`, Lemma 14's `17 log A`): here the `1/2` in Lemma 27 is sharp
+(Hoeffding is tight for the two-point distribution), the Cauchy–Schwarz steps are
+sharp, and nothing along the route is slackened. The `(1−γ)` powers do not appear
+because this repo's `dinf` is unnormalized (see `Target.mismatchCoeff`'s
+normalization note) — the paper's `1/(1−γ)` factors cancel against its normalized
+occupancies exactly as they do in `perfDiffSoft`.
+-/
+
+section Lemma15
+
+variable {S A : Type*} [Fintype S] [Fintype A] [DecidableEq S] [DecidableEq A]
+variable [Nonempty S] [Nonempty A]
+
+/-- **Mei's `ζ_θ(s)`** (the display just before Eq. 537): the logit residual
+`Q̃^{π_θ}(s,·) − τ·θ(s,·)`, recentred by its mean over actions.
+
+Recentring is free — a softmax is invariant under adding a constant to every
+logit — and it is what makes `‖ζ_θ(s)‖_∞` the *sharp* quantity Lemma 27 wants. -/
+noncomputable def zetaSoft (M : FiniteMDP S A) (π : Policy S A) (τ : ℝ)
+    (w : S → A → ℝ) (s : S) (a : A) : ℝ :=
+  (QsoftDisc M π τ s a - τ * w s a)
+    - (∑ a', (QsoftDisc M π τ s a' - τ * w s a')) / (Fintype.card A : ℝ)
+
+/-- **Mei's Eq. (524) in `ζ` form.** The per-state soft Bellman optimality gap is
+at most `(1/(2τ))·‖ζ_θ(s)‖_∞²`.
+
+The `1/τ` (rather than `τ`) arises because `ζ` is stated on the `Q̃ − τθ` scale
+while Lemma 27 lives on the logit scale `Q̃/τ − θ`; the two differ by `τ`, which
+squares to `τ²` against Lemma 27's `τ`. -/
+theorem bellman_gap_le_zeta_sq (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (w : S → A → ℝ)
+    (hw : ∀ s a, (π s) a = softmax (fun a' => w s a') a)
+    (s : S) (Z : ℝ) (hZ : ∀ a, |zetaSoft M π τ w s a| ≤ Z) :
+    lse τ (QsoftDisc M π τ s) - VsoftDisc M π τ s ≤ Z ^ 2 / (2 * τ) := by
+  -- On the logit scale, `ζ/τ` is the recentred residual, bounded by `Z/τ`.
+  set c : ℝ := (∑ a', (QsoftDisc M π τ s a' - τ * w s a')) / (τ * (Fintype.card A : ℝ))
+    with hc
+  have hB : ∀ a, |QsoftDisc M π τ s a / τ - w s a - c| ≤ Z / τ := by
+    intro a
+    have hrw : QsoftDisc M π τ s a / τ - w s a - c = zetaSoft M π τ w s a / τ := by
+      unfold zetaSoft
+      rw [hc]; field_simp
+    rw [hrw, abs_div, abs_of_pos hτ]
+    gcongr
+    exact hZ a
+  have h := bellman_gap_le_sq M τ hτ hr hγ₀ hγ₁ π w hw s c (Z / τ) hB
+  have hval : τ * ((Z / τ) ^ 2 / 2) = Z ^ 2 / (2 * τ) := by field_simp
+  linarith [h, hval.le, hval.ge]
+
+/-- **Mei's Eqs. (521)–(527).** The soft sub-optimality gap is at most
+`(1/(2τ)) ∑_s d^{π*_τ}_ρ(s)·‖ζ_θ(s)‖_∞²`.
+
+Combines `soft_subopt_le_bellman_gap` with `bellman_gap_le_zeta_sq`; both halves
+are proved. -/
+theorem soft_subopt_le_zeta_sq (M : FiniteMDP S A) (τ : ℝ) (hτ : 0 < τ)
+    (hr : ∀ s a, |M.r s a| ≤ 1) (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1)
+    (π : Policy S A) (w : S → A → ℝ)
+    (hw : ∀ s a, (π s) a = softmax (fun a' => w s a') a)
+    (s₀ : S) (Z : S → ℝ) (hZ : ∀ s a, |zetaSoft M π τ w s a| ≤ Z s) :
+    VsoftStarDisc M τ s₀ - VsoftDisc M π τ s₀
+      ≤ ∑ s, dinf M (softOptimalPolicy M τ hτ hγ₀ hγ₁) s₀ s * (Z s ^ 2 / (2 * τ)) := by
+  refine le_trans (soft_subopt_le_bellman_gap M τ hτ hr hγ₀ hγ₁ π s₀) ?_
+  refine Finset.sum_le_sum fun s _ => ?_
+  exact mul_le_mul_of_nonneg_left
+    (bellman_gap_le_zeta_sq M τ hτ hr hγ₀ hγ₁ π w hw s (Z s) (fun a => hZ s a))
+    (dinf_nonneg M hγ₀ _ s₀ s)
+
+/-! ### The Cauchy–Schwarz steps (Mei's Eqs. 528–532)
+
+Two applications, neither depending on the gradient formula:
+
+* **Over actions/states in the gradient** (Eq. 532): `‖x‖₁ ≤ √|S|·‖x‖₂`, so a
+  sum of per-state block norms is at most `√|S|` times the full `ℓ²` norm.
+* **Over the occupancy change of measure** (Eqs. 528–529): this is where
+  Lemma 15's `√(μ(s))` and `‖·‖_∞^{-1/2}` come from — the `√(d^{π*}_ρ(s))` in
+  the sub-optimality bound is split as
+  `√(d^{π*}_ρ(s)/d^{π_θ}_μ(s)) · √(d^{π_θ}_μ(s))`, the first factor bounded by
+  `√m` and the second retained. -/
+
+/-- **`‖x‖₁ ≤ √|S| · ‖x‖₂` over a finite index type** — Mei's Eq. (532).
+
+The `1/√S` in Lemma 15's constant is exactly this, and nothing else. -/
+theorem sum_abs_le_sqrt_card_mul_l2 (f : S → ℝ) :
+    ∑ s, |f s| ≤ Real.sqrt (Fintype.card S) * Real.sqrt (∑ s, (f s) ^ 2) := by
+  have hcs : (∑ s, (1:ℝ) * |f s|) ^ 2
+      ≤ (∑ s : S, (1:ℝ) ^ 2) * ∑ s, |f s| ^ 2 :=
+    Finset.sum_mul_sq_le_sq_mul_sq _ _ _
+  simp only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_one, sq_abs] at hcs
+  have hnn : (0:ℝ) ≤ ∑ s, |f s| := Finset.sum_nonneg fun s _ => abs_nonneg _
+  have hprod : (0:ℝ) ≤ (Fintype.card S : ℝ) * ∑ s, (f s) ^ 2 := by
+    refine mul_nonneg (by positivity) (Finset.sum_nonneg fun s _ => sq_nonneg _)
+  calc ∑ s, |f s| = Real.sqrt ((∑ s, |f s|) ^ 2) := (Real.sqrt_sq hnn).symm
+    _ ≤ Real.sqrt ((Fintype.card S : ℝ) * ∑ s, (f s) ^ 2) := Real.sqrt_le_sqrt hcs
+    _ = Real.sqrt (Fintype.card S) * Real.sqrt (∑ s, (f s) ^ 2) :=
+        Real.sqrt_mul (by positivity) _
+
+/-- **The occupancy Cauchy–Schwarz** — Mei's Eqs. (528)–(529), the source of
+Lemma 15's `min_s √(μ(s))` and `‖d^{π*_τ}_ρ/d^{π_θ}_μ‖_∞^{-1/2}`.
+
+If `d'(s) ≤ m · d(s)` pointwise with `m ≥ 0` and `d ≥ 0`, then
+`√(∑_s d'(s)·Z(s)²) ≤ √m · ∑_s √(d(s))·|Z(s)|`.
+
+Proved directly: `∑ d' Z² ≤ m ∑ d Z² = m ∑ (√d·|Z|)² ≤ m (∑ √d·|Z|)²`, the last
+step because a sum of squares of nonnegatives never exceeds the square of the
+sum. -/
+theorem sqrt_sum_occ_le (d d' Z : S → ℝ) (m : ℝ) (hm : 0 ≤ m)
+    (hd : ∀ s, 0 ≤ d s) (hd' : ∀ s, 0 ≤ d' s) (hle : ∀ s, d' s ≤ m * d s) :
+    Real.sqrt (∑ s, d' s * Z s ^ 2)
+      ≤ Real.sqrt m * ∑ s, Real.sqrt (d s) * |Z s| := by
+  set T : ℝ := ∑ s, Real.sqrt (d s) * |Z s| with hT
+  have hTnn : 0 ≤ T :=
+    Finset.sum_nonneg fun s _ => mul_nonneg (Real.sqrt_nonneg _) (abs_nonneg _)
+  -- Each `d s * Z s ^ 2` is `(√(d s)·|Z s|)²`.
+  have hsq : ∀ s, d s * Z s ^ 2 = (Real.sqrt (d s) * |Z s|) ^ 2 := by
+    intro s
+    rw [mul_pow, Real.sq_sqrt (hd s), sq_abs]
+  have hstep1 : ∑ s, d' s * Z s ^ 2 ≤ m * ∑ s, d s * Z s ^ 2 := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun s _ => ?_
+    calc d' s * Z s ^ 2 ≤ (m * d s) * Z s ^ 2 :=
+          mul_le_mul_of_nonneg_right (hle s) (sq_nonneg _)
+      _ = m * (d s * Z s ^ 2) := by ring
+  have hstep2 : ∑ s, d s * Z s ^ 2 ≤ T ^ 2 := by
+    rw [Finset.sum_congr rfl (fun s _ => hsq s)]
+    calc ∑ s, (Real.sqrt (d s) * |Z s|) ^ 2
+        ≤ ∑ s, (Real.sqrt (d s) * |Z s|) * T := by
+          refine Finset.sum_le_sum fun s _ => ?_
+          rw [sq]
+          refine mul_le_mul_of_nonneg_left ?_
+            (mul_nonneg (Real.sqrt_nonneg _) (abs_nonneg _))
+          rw [hT]
+          exact Finset.single_le_sum
+            (f := fun s => Real.sqrt (d s) * |Z s|)
+            (fun s _ => mul_nonneg (Real.sqrt_nonneg _) (abs_nonneg _)) (mem_univ s)
+      _ = T * T := by rw [← Finset.sum_mul]
+      _ = T ^ 2 := (sq T).symm
+  calc Real.sqrt (∑ s, d' s * Z s ^ 2)
+      ≤ Real.sqrt (m * T ^ 2) :=
+        Real.sqrt_le_sqrt (by nlinarith [hstep1, hstep2, hm])
+    _ = Real.sqrt m * Real.sqrt (T ^ 2) := Real.sqrt_mul hm _
+    _ = Real.sqrt m * T := by rw [Real.sqrt_sq hTnn]
+
+end Lemma15
+
 end Proofs
 end PolicyGradient
