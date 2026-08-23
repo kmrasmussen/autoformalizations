@@ -34,6 +34,11 @@ def proofDeps (env : Environment) (n : Name) : Array Name :=
   | some (.thmInfo ti) =>
       ti.value.getUsedConstants.filter fun c =>
         (`PolicyGradient).isPrefixOf c && c != n
+  | some (.defnInfo di) =>
+      -- For a definition the "dependencies" are what its BODY mentions, which
+      -- is how a reader unfolds `Vinf` down to `visit` and `stepReward`.
+      di.value.getUsedConstants.filter fun c =>
+        (`PolicyGradient).isPrefixOf c && c != n
   | _ => #[]
 
 /-- Pretty-print a declaration's type. -/
@@ -50,8 +55,30 @@ def run : MetaM String := do
     let env ← getEnv
     let claims := paperExt.getState env
       ++ (paperExt.toEnvExtension.getState env).importedEntries.flatten
-    let mut parts : Array String := #[]
+    -- Index the tagged claims so every declaration can say whether it is a
+    -- paper result or a supporting lemma. A learner stepping into a proof
+    -- lands on supporting lemmas constantly; they need first-class entries.
+    let mut tagged : Std.HashMap Name PaperClaim := {}
     for c in claims do
+      tagged := tagged.insert c.decl c
+    let mut parts : Array String := #[]
+    let mut decls : Array Name := #[]
+    -- Theorems AND definitions. The definitions (`Vinf`, `advInf`, `dinf`, the
+    -- MDP itself) are what a reader needs most: every theorem is stated in
+    -- terms of them, and a course that cannot link to `advInf` has to explain
+    -- the advantage in prose and hope. Emitting only `.thmInfo` left 8 of the
+    -- course's own anchors dangling.
+    for (n, ci) in env.constants.toList do
+      if (`PolicyGradient).isPrefixOf n && !n.isInternal then
+        match ci with
+        | .thmInfo _ => decls := decls.push n
+        | .defnInfo _ => decls := decls.push n
+        | .inductInfo _ => decls := decls.push n
+        | _ => pure ()
+    for dn in decls do
+      let c : PaperClaim := match tagged.get? dn with
+        | some c => c
+        | none => { decl := dn, paper := "", result := "", isFull := false }
       let ty ← typeStr c.decl
       let doc := (← findDocString? env c.decl).getD ""
       let opn ← isOpenM c.decl
@@ -69,6 +96,11 @@ def run : MetaM String := do
         ",\"isInfra\":" ++ (if c.isInfra then "true" else "false") ++
         ",\"open\":" ++ (if opn then "true" else "false") ++
         ",\"type\":" ++ esc ty ++
+        ",\"kind\":" ++ esc (match env.find? c.decl with
+          | some (.thmInfo _) => "theorem"
+          | some (.defnInfo _) => "def"
+          | some (.inductInfo _) => "structure"
+          | _ => "other") ++
         ",\"deps\":" ++ depsJson ++
         ",\"doc\":" ++ esc doc ++ "}"
     return "[" ++ String.intercalate ",\n" parts.toList ++ "]"
