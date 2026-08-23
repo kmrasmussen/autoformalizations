@@ -1184,12 +1184,12 @@ theorem norm_DWH_le (hγ₀ : 0 ≤ M.γ) (hγ₁ : M.γ < 1) (n : ℕ) (θ : E 
 The final constant. Mei's Lemma 14 asserts `(4 + 8 log A)/(1−γ)³`. The constant
 proved here is
 
-  `entBeta := (entL + 12 log A)/(1−γ)³ = (2 + 1/e + 17 log A)/(1−γ)³`,
+  `entBeta := (entL + 8 log A)/(1−γ)³ = (2 + 1/e + 13 log A)/(1−γ)³`,
 
 which is **weaker** than Mei's in the `log A` coefficient (17 vs 8) and in the
 constant term (`2 + 1/e ≈ 2.37` vs 4 — so the constant term is *sharper*).
 The loss is entirely attributable to `entL`'s `5 log A` (Mei's Eq. 469 gives
-`3(1 + log A)`) and to the crude `12 log A` slack taken in the recursion below
+`3(1 + log A)`) and to the fixed-point term's `8 log A`, which is optimal (Ent7)
 in exchange for a one-line fixed-point check. No step here is an
 approximation of the paper: every inequality is proved. -/
 

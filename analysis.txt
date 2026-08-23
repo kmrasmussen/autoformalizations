@@ -167,3 +167,13 @@ so entL's log A coefficient adds DIRECTLY to the 8. Hence needing entL <= 4+0*L.
     entropy-rung Lipschitz constant enters at order 1/u (weighted by u^2),
     matching Mei's resolvent expansion -- i.e. a genuine reproof of Lemma 14
     along Mei's Eq. (476) route, not a constant tightening.
+
+=== REFUTATION SHAPE ===
+Need: beta_ours > beta_paper for |A|>=2, i.e.
+  8/u^3 + tau*(2+1/e+13L)/u^3  >  8/u^3 + tau*(4+8L)/u^3
+ <=> tau*(2+1/e+13L) > tau*(4+8L)
+ <=> 2+1/e+13L > 4+8L   <=>  5L > 2 - 1/e = 1.6321
+ <=> L > 0.32642.  log 2 = 0.6931 > 0.3264. TRUE for |A|>=2.
+So for card A >= 2 and tau>0, softBeta > beta_paper, hence
+ 1/softBeta < 1/beta_paper = pinned eta.  => hetabeta FAILS.
+Need: 1/e < 1  and 5*log 2 > 2 - 1/e. Real.exp_one_gt_d9 / Real.log_two_gt_d9.
