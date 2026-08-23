@@ -1,0 +1,5 @@
+    rw [← Real.exp_add]
+    refine Real.exp_le_exp.mpr ?_
+    have : f a / τ ≤ (g a + c) / τ := div_le_div_of_nonneg_right (h a) hτ
+    calc f a / τ ≤ (g a + c) / τ := this
+      _ = g a / τ + c / τ := by ring

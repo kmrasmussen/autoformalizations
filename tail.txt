@@ -1,0 +1,12 @@
+theorem abs_lse_sub_le (τ : ℝ) (hτ : 0 < τ) (f g : A → ℝ) (c : ℝ)
+    (h : ∀ a, |f a - g a| ≤ c) : |lse τ f - lse τ g| ≤ c := by
+  have h1 : lse τ f ≤ lse τ g + c :=
+    lse_le_add τ hτ f g c (fun a => by have := (abs_le.mp (h a)).2; linarith)
+  have h2 : lse τ g ≤ lse τ f + c :=
+    lse_le_add τ hτ g f c (fun a => by have := (abs_le.mp (h a)).1; linarith)
+  rw [abs_le]; constructor <;> linarith
+
+end SoftOptimal
+
+end Proofs
+end PolicyGradient
