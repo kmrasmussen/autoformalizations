@@ -164,6 +164,38 @@ theorem tendsto_vstar_of_limit_optimal (F : VecPolicy S A (E S A))
 
 /-! ### The obstruction, precisely
 
+⚠ **THIS NOTE IS SUPERSEDED (2026-08-23). Read `Proofs/AKM51c.lean` §obstruction
+for the current statement.** Two of its claims below are now false:
+
+1. **The cycle claim is dead.** The text below says concluding `A → 0` needs
+   `Goal.g9_c_positive`, and that `g9` "is proved by citing this very theorem —
+   the two goals are mutually reducing." `Proofs/G9Cycle.lean` broke that:
+   `g9_of_value_accuracy` proves Mei's Lemma 9 from a hypothesis mentioning only
+   `V^{π_t}`, with no appeal to AKM 5.1. There is no mutual reduction.
+
+2. **The Dirac/`mismatchCoeff` paragraph describes a repaired gap as open.** It
+   is still true that `mismatch_bound` is refuted without full support
+   (`Proofs.mismatch_bound_is_false`), but `Dirac.dirac_gradient_domination_eq`
+   replaced that route with an equality carrying comparator-occupancy weights,
+   which `AKM51b` already uses.
+
+**Where the difficulty actually lives now.** AKM 5.1 reduces to a *single
+positivity*: `0 < π̄(a*(s)|s)` at every `s`, for some subsequential limit `π̄`
+(`AKM51c.hclosed_of_astarInLimitSupport`). Every other ingredient is discharged
+— compactness, the vanishing product, the greedy transfer, and the upgrade to
+global optimality via `AKM51c.vinf_eq_vstar_of_adv_astar_zero`.
+
+That positivity is not a weakening in disguise. `‖θ t‖ → ∞`, so `π̄(a*|s)` is a
+limit of softmax values with diverging logits and nothing controls
+`θ_t(s,a*) − max_a θ_t(s,a)`; by `AKM51b.greedy_support_vacuous_at_det` the
+limit is generically deterministic, so the positivity says exactly that `a*` is
+the vertex the determinism concentrates on — which is the theorem restated. It
+is a faithful reduction to AKM 5.1's combinatorial core, not progress past it.
+
+The original text follows, for the parts that remain accurate.
+
+---
+
 `hclosed` is not reachable from what this repo has, and the reason is
 structural rather than a matter of missing effort.
 
